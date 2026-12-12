@@ -443,3 +443,26 @@ body.demo .vista { padding-top: calc(54px + var(--zona-arriba)); }
 .combo__item { display: block; width: 100%; text-align: left; padding: 10px 12px; min-height: 40px; border-radius: 10px; font-size: .92rem; color: var(--texto); }
 .combo__item:active { background: var(--superficie-2); }
 .combo__item.on { background: var(--accion); color: #0b1400; font-weight: 700; }
+
+/* Fase 1 (v1.5.0): fecha y hora del partido, plegables, etiquetas */
+.fecha-fila { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; }
+.fecha-fila input { min-width: 0; font-size: .9rem; padding-inline: 10px; }
+.fecha-atajos { display: flex; gap: 8px; margin-top: 2px; }
+.etq-mini { font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--texto-suave); margin-bottom: 6px; }
+.plegable summary {
+  cursor: pointer; font-weight: 600; font-size: .92rem; list-style: none; display: flex; align-items: center;
+  justify-content: space-between; gap: 10px; min-height: 40px;
+}
+.plegable summary::-webkit-details-marker { display: none; }
+.plegable summary::after {
+  content: ""; flex: none; width: 8px; height: 8px; margin-right: 4px; border-right: 2px solid var(--texto-suave);
+  border-bottom: 2px solid var(--texto-suave); transform: rotate(45deg); transition: transform .3s var(--suave);
+}
+.plegable[open] > summary::after { transform: rotate(-135deg); }
+.plegable summary small { color: var(--texto-suave); font-weight: 400; margin-right: auto; margin-left: 6px; }
+.plegable--caja { padding: 4px 14px 14px; border-radius: 20px; background: rgba(255, 255, 255, .05); border: 1px solid var(--borde); }
+.texto-aviso { color: var(--ambar) !important; font-weight: 600; }
+.etiqueta-muestra {
+  display: block; margin-top: 2px; font-size: .58rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--ambar); opacity: .9; white-space: normal; line-height: 1.15;
+}

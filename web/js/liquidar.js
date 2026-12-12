@@ -54,7 +54,7 @@ const LIQUIDAR = {
       mensaje: `Stake ${APP.dinero(a.stake)} · una selección perdida pierde la apuesta; una anulada cuenta como cuota 1,00.`,
       campos: a.selecciones.map((s, i) => ({
         id: `r${i}`, tipo: 'select', opciones,
-        etiqueta: `${s.partido} — ${s.seleccion}${s.linea ? ` ${s.linea}` : ''} @${APP.cuota(s.cuota)}`,
+        etiqueta: `${s.partido} — ${APP.textoSeleccion(s)} @${APP.cuota(s.cuota)}`,
         valor: sugerido === 'perdida' ? (i === 0 ? 'perdida' : 'ganada') : 'ganada',
       })),
       aceptar: 'Liquidar',

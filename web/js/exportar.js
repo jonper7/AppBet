@@ -9,7 +9,7 @@
     'id', 'fecha_hora', 'mes', 'casa', 'tipo', 'stake', 'cuota_total', 'estado', 'retorno', 'ganancia_neta',
     'fuente', 'confianza', 'estado_emocional', 'recuperando_perdida',
   ];
-  const COLUMNAS_SELECCION = ['partido', 'liga', 'fecha_partido', 'mercado', 'seleccion', 'linea', 'cuota', 'cuota_cierre', 'prob_propia', 'resultado', 'nota'];
+  const COLUMNAS_SELECCION = ['partido', 'liga', 'fecha_partido', 'mercado', 'aplica_a', 'seleccion', 'linea', 'cuota', 'cuota_cierre', 'prob_propia', 'resultado', 'nota'];
   const MIN_SELECCIONES = 2; // columnas minimas; crecen si alguna apuesta tiene mas
 
   function celda(v) {

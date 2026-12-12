@@ -18,6 +18,7 @@
   });
 
   const MERCADOS_CON_LINEA = ['goles', 'córners', 'tiros']; // en estos mercados «Más de / Menos de» necesita un número
+  const MERCADOS_CON_APLICA_A = ['goles', 'córners', 'tiros']; // totales que pueden ser del partido, del local o del visitante
   const LIMITE_SELECCIONES = 10; // tope absoluto de selecciones en una apuesta, aunque se levante la regla
   const CUOTA_MINIMA_VALIDA = 1.01; // la cuota debe ser estrictamente mayor
   const UMBRAL_ALERTA = 0.75;
@@ -27,7 +28,9 @@
   const num2 = (n) => C.redondear2(n).toFixed(2).replace('.', ',');
   const dinero = num2;
   const pct = (n) => `${Math.round(n * 100)}%`;
-  const normalizar = (t) => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const normalizar = (t) => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // palabras que delatan el mercado cuando alguien escribe un total en «otro»
+  const PALABRAS_MERCADO = [[/gol/i, 'goles'], [/c[oó]rner/i, 'córners'], [/tiro|remate/i, 'tiros'], [/tarjeta/i, 'tarjetas']];
 
   function mesSiguiente(mes) {
     let [a, m] = mes.split('-').map(Number);
@@ -36,12 +39,67 @@
     return `${a}-${String(m).padStart(2, '0')}`;
   }
 
-  /** Parámetros que rigen en `mes`: la última versión con vigente_desde <= mes. */
+  /**
+   * Entre las versiones de un mismo mes gana, siempre de la misma forma: la guardada por el usuario
+   * sobre la creada por defecto, luego la más reciente (`creada_en`) y, por último, el id.
+   */
+  function elegirConfig(lista) {
+    const prioridad = (c) => (c.origen === 'por_defecto' ? 0 : 1);
+    return [...lista].sort((a, b) => prioridad(b) - prioridad(a)
+      || String(b.creada_en || '').localeCompare(String(a.creada_en || ''))
+      || String(b.id || '').localeCompare(String(a.id || '')))[0];
+  }
+
+  /** Qué versión rige en `mes`: { elegida, versiones (cuántas hay para ese mes), vigente_desde }. */
+  function infoConfig(configs, mes) {
+    const validas = (configs || []).filter((c) => c.vigente_desde <= mes);
+    if (!validas.length) return { elegida: null, versiones: 0, vigente_desde: null };
+    const ultimo = validas.reduce((m, c) => (c.vigente_desde > m ? c.vigente_desde : m), '');
+    const delMes = validas.filter((c) => c.vigente_desde === ultimo);
+    return { elegida: elegirConfig(delMes), versiones: delMes.length, vigente_desde: ultimo };
+  }
+
+  /** Parámetros que rigen en `mes`. */
   function configVigente(configs, mes) {
-    const validas = (configs || []).filter((c) => c.vigente_desde <= mes)
-      .sort((a, b) => (a.vigente_desde < b.vigente_desde ? -1 : 1));
-    const c = validas[validas.length - 1];
-    return Object.assign({}, PARAMETROS_POR_DEFECTO, c || {});
+    return Object.assign({}, PARAMETROS_POR_DEFECTO, infoConfig(configs, mes).elegida || {});
+  }
+
+  const ETIQUETAS_CONFIG = {
+    banca_mensual: 'Banca mensual', stake_max_pct: 'Stake máximo (%)', perdida_max_pct: 'Pérdida máxima mensual (%)',
+    max_selecciones: 'Selecciones por combinada', cuota_min: 'Cuota total mínima', max_apuestas_dia: 'Apuestas por día',
+    perdidas_seguidas_pausa: 'Pérdidas seguidas para pausa',
+  };
+  const LIMITES_QUE_AFLOJAN = ['stake_max_pct', 'perdida_max_pct', 'max_selecciones', 'max_apuestas_dia'];
+
+  /** Qué cambia entre los parámetros actuales y los nuevos; `sube` marca los límites que se aflojan. */
+  function cambiosConfig(actual, nueva) {
+    return Object.keys(ETIQUETAS_CONFIG).map((clave) => ({
+      clave, etiqueta: ETIQUETAS_CONFIG[clave], antes: Number(actual[clave]), despues: C.leerNumero(nueva[clave]),
+    })).filter((x) => Number.isFinite(x.despues) && x.antes !== x.despues)
+      .map((x) => Object.assign(x, { sube: LIMITES_QUE_AFLOJAN.includes(x.clave) && x.despues > x.antes }));
+  }
+
+  const ayerDe = (dia) => {
+    const d = new Date(`${dia}T12:00:00`);
+    d.setDate(d.getDate() - 1);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  };
+
+  /** Partidos de las apuestas de hoy y de ayer (únicos, los más recientes primero), para repetirlos con un toque. */
+  function partidosRecientes(lista, ahora, max = 8) {
+    const dias = [diaDe(ahora), ayerDe(diaDe(ahora))];
+    const vistos = new Set();
+    const salida = [];
+    [...(lista || [])].filter((a) => dias.includes(diaDe(a.fecha_hora))).sort((a, b) => (a.fecha_hora < b.fecha_hora ? 1 : -1)).forEach((a) => {
+      (a.selecciones || []).forEach((s) => {
+        const clave = normalizar(s.partido);
+        if (!clave || vistos.has(clave)) return;
+        vistos.add(clave);
+        salida.push({ partido: s.partido, liga: s.liga, fecha_partido: s.fecha_partido });
+      });
+    });
+    return salida.slice(0, max);
   }
 
   /** Valida parámetros editables. Devuelve lista de mensajes (vacía si todo está bien). */
@@ -111,7 +169,7 @@
       const n = i + 1;
       if (!String(s.partido || '').trim()) err('partido', `Selección ${n}: indica el partido.`);
       if (!String(s.liga || '').trim()) err('liga', `Selección ${n}: indica la liga.`);
-      if (!s.fecha_partido) err('fecha_partido', `Selección ${n}: indica la fecha del partido.`);
+      if (!s.fecha_partido) err('fecha_partido', `Selección ${n}: indica la fecha y la hora del partido.`);
       if (!s.mercado) err('mercado', `Selección ${n}: indica el mercado.`);
       if (!String(s.seleccion || '').trim()) err('seleccion', `Selección ${n}: indica qué eliges.`);
       if (MERCADOS_CON_LINEA.includes(s.mercado)) {
@@ -223,6 +281,43 @@
       aviso('recuperando', 'Marcaste que intentas recuperar una pérdida. Revisa si el pick se sostiene por sí solo.');
     }
 
+    // La fecha del partido coincide al minuto con la hora del registro: suele ser «puse la hora de ahora».
+    selecciones.forEach((s, i) => {
+      if (s.fecha_partido && String(s.fecha_partido) === ctx.ahora) {
+        aviso('fecha_igual_registro', `Selección ${i + 1}: la fecha y la hora del partido coinciden con la hora de este registro (${ctx.ahora.replace('T', ' ')}). ¿Es la hora real del partido?`);
+      }
+    });
+
+    // La línea es igual a la cuota: probablemente se escribió la cuota en el campo de la línea.
+    selecciones.forEach((s, i) => {
+      const l = C.leerNumero(s.linea);
+      if (String(s.linea || '').trim() !== '' && Number.isFinite(l) && Number.isFinite(s.cuota) && Math.abs(l - s.cuota) < 1e-9) {
+        aviso('linea_igual_cuota', `Selección ${i + 1}: la línea (${l}) es igual a la cuota. ¿Pusiste la cuota en el campo de la línea?`);
+      }
+    });
+
+    // Mercado «otro» con un texto que parece un total con línea y que un mercado guiado cubriría.
+    selecciones.forEach((s, i) => {
+      if (s.mercado !== 'otro') return;
+      const texto = String(s.seleccion || '');
+      if (!/\d+[.,]5/.test(texto)) return;
+      const hallado = PALABRAS_MERCADO.find(([re, m]) => re.test(texto) && MERCADOS_CON_LINEA.includes(m));
+      if (hallado) aviso('otro_con_linea', `Selección ${i + 1}: «${texto.trim()}» parece un total de ${hallado[1]} con línea. Usa el mercado «${hallado[1]}» para que cuente bien en los reportes.`);
+    });
+
+    // Exposición repetida: el partido ya está en otra apuesta de hoy o pendiente.
+    const idsRelevantes = new Set((ctx.apuestas || []).filter((a) => diaDe(a.fecha_hora) === sit.dia || a.estado === 'pendiente').map((a) => a.id));
+    const yaAvisados = new Set();
+    selecciones.forEach((s) => {
+      const clave = normalizar(s.partido);
+      if (!clave || yaAvisados.has(clave)) return;
+      yaAvisados.add(clave);
+      const ids = new Set((ctx.selecciones || []).filter((x) => idsRelevantes.has(x.apuesta_id) && normalizar(x.partido) === clave).map((x) => x.apuesta_id));
+      if (ids.size >= 1) {
+        aviso('exposicion_repetida', `Ya tienes ${String(s.partido).trim()} en ${ids.size} ${ids.size === 1 ? 'apuesta' : 'apuestas'} de hoy o pendientes. Repetir el partido concentra el riesgo.`);
+      }
+    });
+
     // Registro tardío: el partido ya empezó cuando registras.
     const tarde = selecciones.find((s) => s.fecha_partido && String(s.fecha_partido) < ctx.ahora);
     if (tarde) {
@@ -264,7 +359,8 @@
   }
 
   return {
-    PARAMETROS_POR_DEFECTO, LIMITE_SELECCIONES, MERCADOS_CON_LINEA, CUOTA_MINIMA_VALIDA, mesDe, diaDe, mesSiguiente, configVigente,
+    PARAMETROS_POR_DEFECTO, LIMITE_SELECCIONES, MERCADOS_CON_LINEA, MERCADOS_CON_APLICA_A,
+    normalizar, infoConfig, cambiosConfig, partidosRecientes, CUOTA_MINIMA_VALIDA, mesDe, diaDe, mesSiguiente, configVigente,
     validarConfig, overrideActivo, situacion, validarCampos, evaluarApuesta, estadoReglas,
   };
 });

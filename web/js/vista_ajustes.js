@@ -23,7 +23,16 @@ APP.vistas.ajustes = {
     const cfg = ctx.config;
     const siguiente = REGLAS.mesSiguiente(sit.mes);
     const proxima = REGLAS.configVigente(datos.config, siguiente);
-    const hayPropia = datos.config.some((c) => c.vigente_desde === siguiente);
+    const infoActual = REGLAS.infoConfig(datos.config, sit.mes);
+    const infoSig = REGLAS.infoConfig(datos.config, siguiente);
+    const hayPropia = infoSig.vigente_desde === siguiente;
+    const costo = REPORTES.costoBloqueos(datos.log, APP.estado.lista, sit.mes);
+    const avisoVersiones = infoActual.versiones > 1
+      ? `<div class="mensajes" style="margin-top:12px">${APP.mensaje('aviso', `Hay ${infoActual.versiones} versiones guardadas de los parámetros de ${APP.nombreMes(sit.mes)} (suele pasar al importar una copia o abrir la app en otro dispositivo). Se usa siempre la misma: la que tú guardaste y, si hay varias, la más reciente${infoActual.elegida.creada_en ? ` (${APP.esc(APP.fechaHora(infoActual.elegida.creada_en))})` : ''}. Al guardar para el mes siguiente solo se crea una versión.`)}</div>`
+      : '';
+    const lineaCosto = costo.n
+      ? `<p class="bloque__sub" style="margin-top:12px">Este mes levantaste <b>${costo.n}</b> ${costo.n === 1 ? 'bloqueo' : 'bloqueos'}; las apuestas registradas después suman <b>${APP.dinero(costo.apostado)}</b> apostados (neto ${APP.dineroSigno(costo.neto)}).</p>`
+      : '';
     const levantados = (datos.ajustes.overrides || []).filter((o) => o.periodo === sit.mes || o.periodo === sit.dia);
     const vigentes = this.CAMPOS.map(([k, etq]) => `<div class="dato"><div class="dato__etq">${etq}</div><div class="dato__val num">${this.formato(k, cfg[k])}</div></div>`).join('');
     const campos = this.CAMPOS.map(([k, etq, modo]) =>
@@ -44,12 +53,13 @@ APP.vistas.ajustes = {
       <header class="vista__cab"><div><div class="vista__sup">Configuración</div><h1 class="vista__titulo">Ajustes</h1></div></header>
       <div class="pila">
         <section class="bloque">
-          <div class="bloque__cab"><div><div class="bloque__tit">Parámetros de ${APP.nombreMes(sit.mes)}</div><div class="bloque__sub">Vigentes ahora. No se pueden cambiar a mitad de mes.</div></div></div>
+          <div class="bloque__cab"><div><div class="bloque__tit">Parámetros de ${APP.nombreMes(sit.mes)}</div><div class="bloque__sub">No se pueden cambiar a mitad de mes.</div></div><span class="insignia">Rige este mes</span></div>
           <div class="ficha-datos">${vigentes}</div>
+          ${avisoVersiones}
         </section>
 
         <section class="bloque">
-          <div class="bloque__cab"><div><div class="bloque__tit">Desde ${APP.nombreMes(siguiente)}</div><div class="bloque__sub">${hayPropia ? 'Ya guardaste cambios para ese mes; puedes ajustarlos.' : 'Sin cambios: se mantienen los actuales.'}</div></div></div>
+          <div class="bloque__cab"><div><div class="bloque__tit">Desde ${APP.nombreMes(siguiente)}</div><div class="bloque__sub">${hayPropia ? 'Ya guardaste cambios para ese mes; puedes ajustarlos (se reemplaza esa versión, no se crea otra).' : 'Sin cambios: se mantienen los actuales.'}</div></div><span class="insignia insignia--ambar">Regirá desde ${APP.nombreMes(siguiente, false)}</span></div>
           <form id="form-config" class="hoja__cuerpo" novalidate>
             <div class="campos">${campos}</div>
             <div id="config-errores" class="mensajes"></div>
@@ -60,7 +70,7 @@ APP.vistas.ajustes = {
         ${this.bloqueCatalogo('casas', 'Casas de apuestas', DATOS.catalogoDe(datos, 'casas'), 'Aún no hay casas. Se guardan solas al registrar una apuesta, o añádelas aquí.')}
         ${this.bloqueCatalogo('ligas', 'Ligas', DATOS.catalogoDe(datos, 'ligas'), 'Aún no hay ligas. Se guardan solas al registrar una apuesta, o añádelas aquí.')}
 
-        ${levantados.length ? `<section class="bloque"><div class="bloque__cab"><div class="bloque__tit">Bloqueos levantados</div></div><div class="reglas">${bloqueos}</div></section>` : ''}
+        ${levantados.length || costo.n ? `<section class="bloque"><div class="bloque__cab"><div class="bloque__tit">Bloqueos levantados</div></div>${levantados.length ? `<div class="reglas">${bloqueos}</div>` : ''}${lineaCosto}</section>` : ''}
 
         <section class="bloque">
           <div class="bloque__cab"><div class="bloque__tit">Registro de cambios</div></div>
@@ -136,9 +146,15 @@ APP.vistas.ajustes = {
     const errores = REGLAS.validarConfig(params);
     form.querySelector('#config-errores').innerHTML = errores.map((m) => APP.mensaje('error', APP.esc(m))).join('');
     if (errores.length) return;
+    // comparación con lo que rige este mes, marcando los límites que se aflojan
+    const cambios = REGLAS.cambiosConfig(APP.estado.ctx.config, params);
+    const filas = cambios.map((c) => `<div class="registro"><b>${APP.esc(c.etiqueta)}</b>: ${this.formato(c.clave, c.antes)} → <b class="${c.sube ? 'texto-aviso' : ''}">${this.formato(c.clave, c.despues)}</b>${c.sube ? ' ▲' : ''}</div>`).join('');
+    const sube = cambios.some((c) => c.sube);
     const ok = await DIALOGO.confirmar({
       titulo: `¿Guardar para ${APP.nombreMes(siguiente)}?`,
-      mensaje: 'Los nuevos parámetros regirán desde el mes siguiente y no cambian nada del mes en curso. Queda anotado en el registro de cambios.',
+      mensaje: `Los nuevos parámetros regirán desde el mes siguiente y no cambian nada del mes en curso. Queda anotado en el registro de cambios.
+        <div style="margin-top:12px">${filas || '<div class="registro suave">No cambia ningún valor respecto a lo que rige este mes.</div>'}</div>
+        ${sube ? '<p class="texto-aviso" style="margin-top:12px">Estás subiendo uno o más límites: tendrás más margen para apostar o perder. Hazlo con la cabeza fría, no tras una mala racha.</p>' : ''}`,
       aceptar: 'Guardar',
     });
     if (!ok) return;

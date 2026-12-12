@@ -24,3 +24,10 @@ test('cada mercado con opciones las tiene sin repetir, y «otro» es texto libre
   assert.deepEqual(CONFIG.MERCADOS_GUIA['1X2'].opciones, ['Local', 'Empate', 'Visitante']);
   assert.deepEqual(CONFIG.MERCADOS_GUIA.BTTS.opciones, ['Sí', 'No']);
 });
+
+test('«a quién aplica» en la guía coincide con la lista de las reglas', () => {
+  const conAplica = Object.entries(CONFIG.MERCADOS_GUIA).filter(([, g]) => g.aplicaA).map(([m]) => m).sort();
+  assert.deepEqual(conAplica, [...R.MERCADOS_CON_APLICA_A].sort());
+  // todo mercado que lo usa es un total con línea
+  conAplica.forEach((m) => assert.ok(R.MERCADOS_CON_LINEA.includes(m), m));
+});

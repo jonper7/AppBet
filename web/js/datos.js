@@ -143,6 +143,7 @@
       return {
         config: R.configVigente(datos.config, R.mesDe(ahora)),
         apuestas: datos.apuestas,
+        selecciones: datos.selecciones,
         depositos: datos.depositos,
         overrides: datos.ajustes.overrides || [],
         ahora,
@@ -156,7 +157,7 @@
       const existentes = await adaptador.todos('config');
       if (existentes.length) return;
       await adaptador.guardar([
-        ['config', Object.assign({ id: uuid(), vigente_desde: R.mesDe(ahora), creada_en: ahora }, R.PARAMETROS_POR_DEFECTO)],
+        ['config', Object.assign({ id: uuid(), vigente_desde: R.mesDe(ahora), creada_en: ahora, origen: 'por_defecto' }, R.PARAMETROS_POR_DEFECTO)],
       ]);
     }
 
@@ -171,7 +172,7 @@
         captura: typeof b.captura === 'string' && b.captura.startsWith('data:image/') && b.captura.length <= MAX_CAPTURA_CHARS ? b.captura : null,
         selecciones: (b.selecciones || []).map((s) => {
           const prob = C.leerNumero(s.prob_propia);
-          return {
+          const sel = {
             partido: String(s.partido || '').trim(),
             liga: String(s.liga || '').trim(),
             fecha_partido: s.fecha_partido || '',
@@ -182,6 +183,11 @@
             prob_propia: s.prob_propia === '' || s.prob_propia == null ? null : prob,
             nota: String(s.nota || '').trim(),
           };
+          // solo los mercados de totales llevan «a quién aplica» (total, local o visitante); por defecto, total
+          if (R.MERCADOS_CON_APLICA_A.includes(s.mercado)) {
+            sel.aplica_a = ['total', 'local', 'visitante'].includes(s.aplica_a) ? s.aplica_a : 'total';
+          }
+          return sel;
         }),
       };
     }
@@ -357,9 +363,10 @@
       if (errores.length) throw new Error(errores.join(' '));
       const siguiente = R.mesSiguiente(R.mesDe(ahora));
       const configs = await adaptador.todos('config');
-      const previa = configs.find((c) => c.vigente_desde === siguiente);
+      const elegida = R.infoConfig(configs, siguiente).elegida;
+      const previa = elegida && elegida.vigente_desde === siguiente ? elegida : null;
       const entrada = {
-        id: previa ? previa.id : uuid(), vigente_desde: siguiente, creada_en: ahora,
+        id: previa ? previa.id : uuid(), vigente_desde: siguiente, creada_en: ahora, origen: 'usuario',
         banca_mensual: C.redondear2(C.leerNumero(params.banca_mensual)),
         stake_max_pct: C.leerNumero(params.stake_max_pct),
         perdida_max_pct: C.leerNumero(params.perdida_max_pct),
@@ -480,7 +487,16 @@
         items.push([almacen, obj]);
         cuenta[clave] += 1;
       };
-      lista(copia.config).forEach((c) => poner('config', c, 'config'));
+      // Parámetros: si ya hay una versión escrita por el usuario para ese mes, la de la copia no se añade (así no
+      // aparecen duplicados). Una versión creada por defecto no impide traer la del usuario.
+      const configsActuales = await adaptador.todos('config');
+      lista(copia.config).forEach((c) => {
+        const delMes = configsActuales.filter((x) => x.vigente_desde === c.vigente_desde);
+        if (delMes.some((x) => x.origen !== 'por_defecto')) return;
+        if (c.origen === 'por_defecto' && delMes.length) return;
+        poner('config', c, 'config');
+        configsActuales.push(c);
+      });
       lista(copia.apuestas).forEach((a) => {
         const { selecciones, ...apuesta } = a;
         const nueva = !existentes.apuestas.has(apuesta.id);

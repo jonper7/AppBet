@@ -15,10 +15,10 @@
   const MERCADOS = [
     ['1X2', ['Local', 'Empate', 'Visitante'], ''],
     ['doble oportunidad', ['1X', 'X2', '12'], ''],
-    ['goles', ['Más de 2.5', 'Menos de 2.5'], '2.5'],
+    ['goles', ['Más de', 'Menos de'], '2.5'],
     ['BTTS', ['Sí', 'No'], ''],
-    ['córners', ['Más de 9.5', 'Menos de 9.5'], '9.5'],
-    ['tiros', ['Más de 8.5'], '8.5'],
+    ['córners', ['Más de', 'Menos de'], '9.5'],
+    ['tiros', ['Más de', 'Menos de'], '8.5'],
     ['otro', ['Jugador marca'], ''],
   ];
 
@@ -69,6 +69,8 @@
         id: `demo-s${apuestaId.slice(6)}-${orden}`, apuesta_id: apuestaId, orden,
         partido: `${local} vs ${visitante}`, liga: elegir(LIGAS), fecha_partido: `${dia}T${p2(horaPartido)}:00`,
         mercado, seleccion: elegir(opciones), linea, cuota, prob_propia: prob,
+        // en los totales, «a quién aplica» (formato de la v1.5.0)
+        ...(linea ? { aplica_a: elegir(['total', 'total', 'local', 'visitante']) } : {}),
         cuota_cierre: azar() < 0.6 ? C.redondear2(cuota * (0.9 + azar() * 0.2)) : null,
         resultado: null, nota: '', _gana: azar() < verdadera,
       };

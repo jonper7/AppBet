@@ -4,20 +4,21 @@ const HOJA_APUESTA = {
   cantidad: 1, // selecciones visibles (1 = simple; 2 o más = combinada)
   stakeManual: false, // true cuando el usuario escribe el stake; si no, se calcula solo
   validando: false, // se activa al pulsar Registrar: entonces se muestran también los campos faltantes
+  recientes: [], // partidos de hoy y ayer, para repetirlos con un toque
   CODIGOS_CAMPO: ['casa', 'stake', 'fuente', 'estado_emocional', 'confianza', 'partido', 'liga', 'fecha_partido', 'mercado', 'seleccion', 'cuota', 'prob_propia', 'linea', 'selecciones'],
 
   /** Para comparar sin importar mayúsculas, tildes ni espacios sobrantes. */
   plegar(t) {
-    return String(t || '').trim().replace(/\s+/g, ' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return String(t || '').trim().replace(/\s+/g, ' ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   },
 
   /** Campo de texto con desplegable: se puede escribir algo nuevo o elegir de la lista guardada (con desplazamiento). */
-  combo(nombre, etiqueta, lista) {
+  combo(nombre, etiqueta, lista, completo = false) {
     const items = (lista || []).map((n) => `<button type="button" class="combo__item" data-valor="${APP.esc(n)}">${APP.esc(n)}</button>`).join('');
     const flecha = items
       ? '<button type="button" class="combo__flecha" aria-label="Ver la lista guardada"><svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1 5 5 5-5"/></svg></button>'
       : '';
-    return `<div class="campo"><span>${etiqueta}</span>
+    return `<div class="campo${completo ? ' campo--completo' : ''}"><span>${etiqueta}</span>
       <div class="combo${items ? ' combo--con-lista' : ''}">
         <input name="${nombre}" autocomplete="off" aria-label="${etiqueta}">${flecha}
         ${items ? `<div class="combo__lista" role="listbox" hidden>${items}</div>` : ''}
@@ -69,6 +70,22 @@ const HOJA_APUESTA = {
     combo.classList.toggle('abierto', abrir);
   },
 
+  /** Hoy y ayer como «AAAA-MM-DD» (hora local). */
+  hoyYAyer() {
+    const hoy = DATOS.ahoraLocal().slice(0, 10);
+    const d = new Date(`${hoy}T12:00:00`);
+    d.setDate(d.getDate() - 1);
+    const p = (n) => String(n).padStart(2, '0');
+    return { hoy, ayer: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` };
+  },
+
+  /** Fichas con los partidos de hoy y ayer: un toque rellena partido, liga y fecha. */
+  fichasRecientes(i) {
+    if (!this.recientes.length) return '';
+    return `<div class="campo--completo" data-recientes="${i}"><div class="etq-mini">Repetir un partido de hoy o ayer</div>
+      <div class="fichas fichas--campo">${this.recientes.map((r, k) => `<button type="button" class="ficha ficha--mini" data-reciente="${k}">${APP.esc(r.partido)}</button>`).join('')}</div></div>`;
+  },
+
   bloqueSeleccion(i, ligas) {
     const n = i + 1;
     const mercados = CONFIG.MERCADOS.map((m) => `<option value="${APP.esc(m)}">${APP.esc(m)}</option>`).join('');
@@ -76,16 +93,36 @@ const HOJA_APUESTA = {
       <div class="seleccion-bloque__tit">Selección ${n}</div>
       <div class="campos">
         <label class="campo campo--completo"><span>Partido</span><input name="partido_${i}" placeholder="Local vs Visitante" autocomplete="off"></label>
-        ${this.combo(`liga_${i}`, 'Liga', ligas)}
-        <label class="campo"><span>Fecha del partido</span><input type="datetime-local" name="fecha_partido_${i}"></label>
+        ${this.fichasRecientes(i)}
+        ${this.combo(`liga_${i}`, 'Liga', ligas, true)}
+        <div class="campo campo--completo" data-fecha="${i}"><span>Fecha y hora del partido</span>
+          <div class="fecha-fila">
+            <input type="date" name="fecha_dia_${i}" aria-label="Fecha del partido">
+            <input type="time" name="fecha_hora_${i}" aria-label="Hora del partido">
+          </div>
+          <div class="fecha-atajos">
+            <button type="button" class="mini" data-dia="hoy" data-para="${i}">Hoy</button>
+            <button type="button" class="mini" data-dia="ayer" data-para="${i}">Ayer</button>
+          </div>
+        </div>
         <label class="campo campo--completo" data-mercado="${i}"><span>Mercado</span><select name="mercado_${i}">${mercados}</select></label>
         <label class="campo" data-linea="${i}" hidden><span>Línea <small class="campo__ayuda">(número)</small></span><input name="linea_${i}" placeholder="2.5" inputmode="decimal" autocomplete="off"></label>
+        <div class="campo campo--completo" data-aplica="${i}" hidden><span>¿A quién aplica?</span>
+          <div class="segmentos" role="radiogroup" aria-label="A quién aplica">
+            <label><input type="radio" name="aplica_${i}" value="total" checked>Total</label>
+            <label><input type="radio" name="aplica_${i}" value="local">Local</label>
+            <label><input type="radio" name="aplica_${i}" value="visitante">Visitante</label>
+          </div>
+        </div>
         <label class="campo campo--completo" data-sel-lista="${i}"><span>Selección</span><select name="seleccion_${i}"></select></label>
         <label class="campo campo--completo" data-sel-libre="${i}" hidden><span>Selección</span><input name="seleccion_libre_${i}" placeholder="Haaland marca, Jugador X más de 1 tiro…" autocomplete="off"></label>
         <div class="campo__ayuda campo--completo" data-ayuda-sel="${i}" style="margin-top:-6px"></div>
         <label class="campo"><span>Cuota</span><input name="cuota_${i}" placeholder="1,85" inputmode="decimal" autocomplete="off"></label>
         <label class="campo"><span>Prob. propia % <small class="campo__ayuda">(opcional)</small></span><input name="prob_propia_${i}" placeholder="58" inputmode="decimal" autocomplete="off"></label>
-        <label class="campo campo--completo"><span>Nota <small class="campo__ayuda">(opcional)</small></span><input name="nota_${i}" autocomplete="off"></label>
+        <div class="campo__ayuda campo--completo" data-prob-ref="${i}" style="margin-top:-6px"></div>
+        <details class="plegable campo--completo"><summary>Nota <small>(opcional)</small></summary>
+          <div class="campo" style="margin-top:8px"><input name="nota_${i}" aria-label="Nota" autocomplete="off"></div>
+        </details>
       </div>
     </fieldset>`;
   },
@@ -94,16 +131,23 @@ const HOJA_APUESTA = {
     const d = APP.estado.datos;
     const casas = DATOS.catalogoDe(d, 'casas');
     const ligas = DATOS.catalogoDe(d, 'ligas');
-    const opciones = (lista) => lista.map((x) => `<option value="${APP.esc(x)}">${APP.esc(x)}</option>`).join('');
+    const ahora = DATOS.ahoraLocal();
+    const opciones = (lista, elegida) => lista.map((x) => `<option value="${APP.esc(x)}"${x === elegida ? ' selected' : ''}>${APP.esc(x)}</option>`).join('');
     const radiosConfianza = [1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="confianza" value="${n}"${n === 3 ? ' checked' : ''}>${n}</label>`).join('');
+    // la fuente se recuerda: la de la última apuesta registrada
+    const ultimaFuente = APP.estado.lista.length ? APP.estado.lista[0].fuente : null;
+    // si hoy ya hay una pérdida, el estado emocional se pregunta a la vista (no plegado)
+    const perdidaHoy = APP.estado.lista.some((a) => a.fecha_hora.slice(0, 10) === ahora.slice(0, 10) && a.estado === 'perdida');
+    const campoEmocion = `<label class="campo"><span>Estado emocional</span><select name="estado_emocional">${opciones(CONFIG.EMOCIONES)}</select>${perdidaHoy ? '<span class="campo__ayuda">Hoy ya tuviste una pérdida: anota cómo estás.</span>' : ''}</label>`;
     this.validando = false;
     this.stakeManual = false;
     this.captura = null;
     this.cantidad = 1;
     this.ligas = ligas;
+    this.recientes = REGLAS.partidosRecientes(APP.estado.lista, ahora);
     const el = HOJA.abrir(`
       <h2 class="hoja__tit">Registrar apuesta</h2>
-      <p class="hoja__sub">Se guarda con la hora actual (<b>${APP.fechaHora(DATOS.ahoraLocal())}</b>). Una vez registrada no se edita: solo se liquida.</p>
+      <p class="hoja__sub">Se guarda con la hora actual (<b>${APP.fechaHora(ahora)}</b>). Una vez registrada no se edita: solo se liquida.</p>
       <form id="form-apuesta" class="hoja__cuerpo" novalidate autocomplete="off">
         <div class="mensajes" id="ap-bloqueos"></div>
         <div class="segmentos" role="radiogroup" aria-label="Tipo">
@@ -118,19 +162,25 @@ const HOJA_APUESTA = {
         <div class="campos">
           ${this.combo('casa', 'Casa', casas)}
           <label class="campo"><span>Stake <small class="campo__ayuda" id="ap-stake-modo">(automático)</small></span><input name="stake" placeholder="0,00" inputmode="decimal" autocomplete="off"></label>
-          <div class="campo campo--completo" style="gap:6px;margin-top:-4px">
+          <div class="campo campo--completo" style="gap:4px;margin-top:-4px">
+            <span class="campo__ayuda" id="ap-stake-pct"></span>
             <span class="campo__ayuda" id="ap-stake-ayuda"></span>
             <button class="mini mini--suave" type="button" data-stake-auto hidden style="justify-self:start;padding-left:0">Volver al stake automático</button>
           </div>
         </div>
         <div class="vivo" id="ap-vivo"></div>
-        <div class="campos">
-          <label class="campo"><span>Fuente</span><select name="fuente">${opciones(CONFIG.FUENTES)}</select></label>
-          <label class="campo"><span>Estado emocional</span><select name="estado_emocional">${opciones(CONFIG.EMOCIONES)}</select></label>
-        </div>
-        <div class="campo"><span>Confianza (1–5)</span><div class="segmentos" role="radiogroup">${radiosConfianza}</div></div>
-        <label class="campo campo--completo"><span>Captura del boleto <small class="campo__ayuda">(opcional)</small></span><input type="file" name="archivo_captura" accept="image/*"></label>
-        <img id="ap-captura-vista" class="miniatura" alt="Vista previa de la captura" hidden>
+        <div class="campo__ayuda" id="ap-prob-ref" hidden style="margin-top:-6px"></div>
+        ${perdidaHoy ? campoEmocion : ''}
+        <details class="plegable plegable--caja" id="ap-mas">
+          <summary>Más detalles <small>fuente, confianza, captura</small></summary>
+          <div class="hoja__cuerpo" style="margin-top:12px">
+            <label class="campo"><span>Fuente</span><select name="fuente">${opciones(CONFIG.FUENTES, ultimaFuente)}</select></label>
+            ${perdidaHoy ? '' : campoEmocion}
+            <div class="campo"><span>Confianza (1–5)</span><div class="segmentos" role="radiogroup">${radiosConfianza}</div></div>
+            <label class="campo campo--completo"><span>Captura del boleto <small class="campo__ayuda">(opcional)</small></span><input type="file" name="archivo_captura" accept="image/*"></label>
+            <img id="ap-captura-vista" class="miniatura" alt="Vista previa de la captura" hidden>
+          </div>
+        </details>
         <label class="interruptor"><span>Intento recuperar una pérdida</span><input type="checkbox" name="recuperando"></label>
         <div class="mensajes" id="ap-mensajes"></div>
         <div class="hoja__pie">
@@ -145,7 +195,7 @@ const HOJA_APUESTA = {
     this.actualizar();
   },
 
-  /** Adapta «Selección» y «Línea» al mercado elegido (desplegable de opciones, o texto libre en «otro»). */
+  /** Adapta «Selección», «Línea» y «A quién aplica» al mercado elegido (desplegable de opciones, o texto libre en «otro»). */
   aplicarMercado(i) {
     const f = this.form;
     const guia = CONFIG.MERCADOS_GUIA[f.elements[`mercado_${i}`].value] || { opciones: null, ayuda: '' };
@@ -161,6 +211,8 @@ const HOJA_APUESTA = {
     f.querySelector(`[data-linea="${i}"]`).hidden = !pideLinea;
     f.querySelector(`[data-mercado="${i}"]`).classList.toggle('campo--completo', !pideLinea);
     if (pideLinea) f.elements[`linea_${i}`].placeholder = guia.linea; else f.elements[`linea_${i}`].value = '';
+    f.querySelector(`[data-aplica="${i}"]`).hidden = !guia.aplicaA;
+    if (!guia.aplicaA) f.elements[`aplica_${i}`].value = 'total';
     f.querySelector(`[data-ayuda-sel="${i}"]`).textContent = guia.ayuda || '';
   },
 
@@ -199,11 +251,31 @@ const HOJA_APUESTA = {
     if (this.cantidad <= 2) return;
     const f = this.form;
     const bloque = f.querySelector(`[data-i="${this.cantidad - 1}"]`);
-    bloque.querySelectorAll('input, select').forEach((c) => { if (c.tagName === 'SELECT') c.selectedIndex = 0; else c.value = ''; });
+    bloque.querySelectorAll('input, select').forEach((c) => {
+      if (c.tagName === 'SELECT') c.selectedIndex = 0;
+      else if (c.type === 'radio') c.checked = c.value === 'total';
+      else c.value = '';
+    });
     this.aplicarMercado(this.cantidad - 1);
     this.cantidad -= 1;
     this.sincronizar();
     this.actualizar();
+  },
+
+  /** Rellena partido, liga y fecha de una selección con un partido reciente. */
+  usarReciente(i, r) {
+    const f = this.form;
+    const poner = (nombre, valor) => {
+      const c = f.elements[nombre];
+      c.value = valor;
+      c.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    poner(`partido_${i}`, r.partido);
+    poner(`liga_${i}`, r.liga || '');
+    const [dia, hora] = String(r.fecha_partido || '').split('T');
+    poner(`fecha_dia_${i}`, dia || '');
+    poner(`fecha_hora_${i}`, hora || '');
+    this.cerrarListas();
   },
 
   enlazar(el) {
@@ -215,6 +287,19 @@ const HOJA_APUESTA = {
       this.actualizar();
     });
     f.addEventListener('click', (e) => {
+      const dia = e.target.closest('[data-dia]');
+      if (dia) {
+        const { hoy, ayer } = this.hoyYAyer();
+        const campo = f.elements[`fecha_dia_${dia.dataset.para}`];
+        campo.value = dia.dataset.dia === 'hoy' ? hoy : ayer;
+        campo.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+      const rec = e.target.closest('[data-reciente]');
+      if (rec) {
+        this.usarReciente(Number(rec.closest('[data-i]').dataset.i), this.recientes[Number(rec.dataset.reciente)]);
+        return;
+      }
       const flecha = e.target.closest('.combo__flecha');
       if (flecha) { this.alternarLista(flecha.closest('.combo')); return; }
       const item = e.target.closest('.combo__item');
@@ -292,11 +377,16 @@ const HOJA_APUESTA = {
     const cantidad = this.cantidad;
     const selecciones = [];
     for (let i = 0; i < cantidad; i += 1) {
-      selecciones.push({
-        partido: g(`partido_${i}`), liga: g(`liga_${i}`), fecha_partido: g(`fecha_partido_${i}`), mercado: g(`mercado_${i}`),
+      const guia = CONFIG.MERCADOS_GUIA[g(`mercado_${i}`)] || {};
+      const dia = g(`fecha_dia_${i}`);
+      const hora = g(`fecha_hora_${i}`);
+      const sel = {
+        partido: g(`partido_${i}`), liga: g(`liga_${i}`), fecha_partido: dia && hora ? `${dia}T${hora}` : '', mercado: g(`mercado_${i}`),
         seleccion: g(`mercado_${i}`) === 'otro' ? g(`seleccion_libre_${i}`) : g(`seleccion_${i}`),
-        linea: (CONFIG.MERCADOS_GUIA[g(`mercado_${i}`)] || {}).linea ? this.lineaTexto(g(`linea_${i}`)) : '', cuota: num(`cuota_${i}`), prob_propia: g(`prob_propia_${i}`), nota: g(`nota_${i}`),
-      });
+        linea: guia.linea ? this.lineaTexto(g(`linea_${i}`)) : '', cuota: num(`cuota_${i}`), prob_propia: g(`prob_propia_${i}`), nota: g(`nota_${i}`),
+      };
+      if (guia.aplicaA) sel.aplica_a = g(`aplica_${i}`) || 'total';
+      selecciones.push(sel);
     }
     return {
       casa: g('casa'), stake: num('stake'), fuente: g('fuente'), estado_emocional: g('estado_emocional'),
@@ -309,33 +399,60 @@ const HOJA_APUESTA = {
     return Object.assign({}, APP.estado.ctx, { ahora: DATOS.ahoraLocal() });
   },
 
-  /** Rellena el stake con la sugerencia (si no está en modo manual) y explica cómo se calculó. */
+  /** Probabilidad conjunta propia (0–1) si todas las selecciones tienen la suya; si no, null. */
+  probConjunta(b) {
+    const probs = b.selecciones.map((s) => CALCULOS.leerNumero(s.prob_propia));
+    return probs.every((p) => p > 0 && p < 100) ? probs.reduce((a, p) => a * (p / 100), 1) : null;
+  },
+
+  /** Stake automático (si no está en modo manual), su explicación y qué porcentaje de la banca supone. */
   autoStake() {
     const f = this.form;
+    const ctx = this.contexto();
+    const sit = REGLAS.situacion(ctx);
     const ayuda = f.querySelector('#ap-stake-ayuda');
+    const pct = f.querySelector('#ap-stake-pct');
     f.querySelector('#ap-stake-modo').textContent = this.stakeManual ? '(manual)' : '(automático)';
     f.querySelector('[data-stake-auto]').hidden = !this.stakeManual;
-    const sit = REGLAS.situacion(this.contexto());
-    if (this.stakeManual) { ayuda.textContent = `Stake escrito por ti. Máximo permitido: ${APP.dinero(sit.stakeMax)}.`; return; }
+
     const b = this.leer();
-    if (!b.selecciones.every((s) => Number.isFinite(s.cuota))) {
-      f.elements.stake.value = '';
-      ayuda.textContent = 'Indica la cuota y se calcula el stake solo.';
-      return;
+    const conCuotas = b.selecciones.every((s) => Number.isFinite(s.cuota));
+    const sug = conCuotas
+      ? CALCULOS.stakeSugerido({
+        bancaActual: sit.bancaActual, stakeMax: sit.stakeMax, confianza: b.confianza,
+        probFraccion: this.probConjunta(b), cuotaTotal: CALCULOS.cuotaCombinada(b.selecciones.map((s) => s.cuota)),
+      })
+      : null;
+    const metodo = sug ? {
+      kelly: `¼ Kelly a partir de tu probabilidad (máximo ${APP.dinero(sit.stakeMax)})`,
+      confianza: `${b.confianza}/5 del stake máximo (${APP.dinero(sit.stakeMax)}); con tu probabilidad propia usaría Kelly`,
+      sin_ventaja: `según tu probabilidad no hay ventaja (EV ≤ 0): ${b.confianza}/5 del máximo; piénsalo dos veces`,
+      ninguno: 'no hay stake permitido',
+    }[sug.metodo] : '';
+
+    if (!this.stakeManual) {
+      if (!sug) {
+        f.elements.stake.value = '';
+        ayuda.textContent = 'Indica la cuota y se calcula el stake solo.';
+      } else {
+        f.elements.stake.value = sug.stake > 0 ? sug.stake.toFixed(2).replace('.', ',') : '';
+        ayuda.textContent = `Calculado: ${metodo}.`;
+      }
+    } else {
+      const sugerido = sug && sug.stake > 0 ? ` Sugerido: ${APP.dinero(sug.stake)} (${metodo.split(' (')[0].split(';')[0]}).` : '';
+      ayuda.textContent = `Stake escrito por ti.${sugerido} Máximo permitido: ${APP.dinero(sit.stakeMax)}.`;
     }
-    const probs = b.selecciones.map((s) => CALCULOS.leerNumero(s.prob_propia));
-    const prob = probs.every((p) => p > 0 && p < 100) ? probs.reduce((a, p) => a * (p / 100), 1) : null;
-    const r = CALCULOS.stakeSugerido({
-      bancaActual: sit.bancaActual, stakeMax: sit.stakeMax, confianza: b.confianza,
-      probFraccion: prob, cuotaTotal: CALCULOS.cuotaCombinada(b.selecciones.map((s) => s.cuota)),
-    });
-    f.elements.stake.value = r.stake > 0 ? r.stake.toFixed(2).replace('.', ',') : '';
-    ayuda.textContent = {
-      kelly: `Calculado con ¼ Kelly a partir de tu probabilidad (máximo ${APP.dinero(sit.stakeMax)}).`,
-      confianza: `Calculado: ${b.confianza}/5 del stake máximo (${APP.dinero(sit.stakeMax)}). Con tu probabilidad propia usaría Kelly.`,
-      sin_ventaja: `Según tu probabilidad no hay ventaja (EV ≤ 0). Se usa ${b.confianza}/5 del máximo; piénsalo dos veces.`,
-      ninguno: 'No hay stake permitido.',
-    }[r.metodo];
+
+    // porcentaje de la banca actual que supone el stake
+    const stake = CALCULOS.leerNumero(f.elements.stake.value);
+    if (Number.isFinite(stake) && stake > 0 && sit.bancaActual > 0) {
+      const p = stake / sit.bancaActual;
+      pct.textContent = `${APP.dinero(stake)} = ${APP.pct(p, 1)} de la banca actual (${APP.dinero(sit.bancaActual)}).`;
+      pct.classList.toggle('texto-aviso', p * 100 > ctx.config.stake_max_pct + 1e-9);
+    } else {
+      pct.textContent = '';
+      pct.classList.remove('texto-aviso');
+    }
   },
 
   actualizar() {
@@ -357,6 +474,18 @@ const HOJA_APUESTA = {
       dato('Cuota total', total ? APP.cuota(total) : '—') + dato('Retorno pot.', retorno != null ? APP.dinero(retorno) : '—') +
       dato('Prob. implícita', impl != null ? APP.pct(impl) : '—') + dato('EV', valor != null ? APP.pctSigno(valor) : '—', valor != null ? APP.clase(valor) : 'suave');
 
+    // referencia de probabilidad: lo que implica cada cuota y, en una combinada, tu probabilidad conjunta frente a la de la cuota total
+    b.selecciones.forEach((s, i) => {
+      const el = this.form.querySelector(`[data-prob-ref="${i}"]`);
+      if (el) el.textContent = Number.isFinite(s.cuota) && s.cuota > 1 ? `La cuota implica ${APP.pct(1 / s.cuota, 0)}.` : '';
+    });
+    const refConjunta = this.form.querySelector('#ap-prob-ref');
+    const conj = b.selecciones.length > 1 && conCuotas ? this.probConjunta(b) : null;
+    refConjunta.hidden = conj === null;
+    if (conj !== null) {
+      refConjunta.textContent = `Tu probabilidad conjunta: ${APP.pct(conj, 0)} frente a ${APP.pct(impl, 0)} que implica la cuota total (EV ${APP.pctSigno(valor)}).`;
+    }
+
     // mensajes de reglas
     const errores = ev.errores.filter((e) => this.validando || !this.CODIGOS_CAMPO.includes(e.codigo));
     const hayBloqueoRegla = ev.errores.some((e) => !this.CODIGOS_CAMPO.includes(e.codigo));
@@ -377,9 +506,13 @@ const HOJA_APUESTA = {
       max_apuestas_dia: 'Alcanzaste el máximo de apuestas por día que fijaste. Si lo levantas podrás registrar más hoy. Queda anotado en el registro de cambios y vale solo para hoy.',
       max_selecciones: 'Tu regla limita las selecciones por combinada. Si la levantas podrás registrar combinadas más largas (hasta 10 selecciones). Cada selección extra reduce mucho la probabilidad de acertar. Queda anotado en el registro de cambios y vale solo para hoy. Para cambiarla de forma permanente, edita el parámetro en Ajustes (rige desde el mes siguiente).',
     };
-    const texto = textos[regla];
+    // costo de los bloqueos que ya levantaste este mes
+    const costo = REPORTES.costoBloqueos(APP.estado.datos.log, APP.estado.lista, APP.estado.sit.mes);
+    const historial = costo.n
+      ? `<br><br><b>Este mes ya levantaste ${costo.n} ${costo.n === 1 ? 'bloqueo' : 'bloqueos'}.</b> Las apuestas registradas después suman ${APP.dinero(costo.apostado)} apostados (neto ${APP.dineroSigno(costo.neto)}).`
+      : '<br><br>Este sería el primer bloqueo que levantas este mes.';
     const ok = await DIALOGO.confirmar({
-      titulo: '¿Levantar el bloqueo?', mensaje: texto, aceptar: 'Levantar bloqueo', cancelar: 'Mantener bloqueo', peligro: true,
+      titulo: '¿Levantar el bloqueo?', mensaje: `${textos[regla]}${historial}`, aceptar: 'Levantar bloqueo', cancelar: 'Mantener bloqueo', peligro: true,
     });
     if (!ok) return;
     await APP.db.levantarBloqueo(regla);
@@ -398,7 +531,7 @@ const HOJA_APUESTA = {
     }
     const b = r.borrador;
     const total = CALCULOS.cuotaCombinada(b.selecciones.map((s) => s.cuota));
-    const lineas = b.selecciones.map((s) => `• ${APP.esc(s.partido)} — ${APP.esc(s.seleccion)}${s.linea ? ` ${APP.esc(s.linea)}` : ''} @${APP.cuota(s.cuota)}`).join('<br>');
+    const lineas = b.selecciones.map((s) => `• ${APP.esc(s.partido)} — ${APP.esc(APP.textoSeleccion(s))} @${APP.cuota(s.cuota)}`).join('<br>');
     const avisos = r.avisos.map((a) => APP.mensaje('aviso', APP.esc(a.mensaje))).join('');
     const ok = await DIALOGO.confirmar({
       titulo: '¿Registrar esta apuesta?',

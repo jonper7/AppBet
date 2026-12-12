@@ -37,7 +37,7 @@ APP.vistas.analisis = {
       const ancho = (Math.abs(f.neto) / maxNeto) * 50;
       const positivo = f.neto >= 0;
       return `<div class="tabla__fila" style="--w:${ancho.toFixed(1)}%;--ini:${positivo ? 50 : 50 - ancho}%;--col:${positivo ? 'var(--verde)' : 'var(--rojo)'}">
-        <span class="tabla__nom">${APP.esc(f.nombre)}</span><span class="tabla__num suave">${f.n}</span>
+        <span class="tabla__nom">${APP.esc(f.nombre)}${f.pequena ? '<small class="etiqueta-muestra">muestra pequeña</small>' : ''}</span><span class="tabla__num suave">${f.n}</span>
         <span class="tabla__num ${APP.clase(f.neto)}">${APP.dineroSigno(f.neto)}</span>
         <span class="tabla__num ${APP.clase(f.yield)}">${APP.pctSigno(f.yield, 0)}</span>
         <span class="tabla__num">${APP.pct(f.acierto, 0)}</span></div>`;

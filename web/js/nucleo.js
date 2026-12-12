@@ -126,6 +126,16 @@ APP.mensaje = (tipo, texto, extra = '') =>
   `<div class="mensaje mensaje--${tipo}">${APP.ICONO[tipo === 'error' ? 'error' : tipo === 'aviso' ? 'aviso' : 'info']}<div>${texto}${extra}</div></div>`;
 
 /* ---------- piezas compartidas ---------- */
+APP.NOMBRE_APLICA = { local: 'Local', visitante: 'Visitante' };
+
+/** Texto de una selección: «Local · Más de 3.5 córners». En datos antiguos (sin «a quién aplica») queda como siempre. */
+APP.textoSeleccion = (s) => {
+  const base = `${s.seleccion}${s.linea ? ` ${s.linea}` : ''}`;
+  if (!s.aplica_a) return base;
+  const quien = APP.NOMBRE_APLICA[s.aplica_a];
+  return `${quien ? `${quien} · ` : ''}${base} ${s.mercado}`;
+};
+
 APP.unicos = (lista) => [...new Set(lista.map((x) => String(x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
 APP.ETIQUETA_ESTADO = { pendiente: 'pendiente', ganada: 'ganada', perdida: 'perdida', anulada: 'anulada', cashout: 'cashout' };
@@ -133,7 +143,7 @@ APP.ETIQUETA_ESTADO = { pendiente: 'pendiente', ganada: 'ganada', perdida: 'perd
 /** Fila de una apuesta (con su arreglo `selecciones`). `botones`: añade liquidar a un toque. */
 APP.filaApuesta = (a, { botones = false } = {}) => {
   const partidos = a.selecciones.map((s) => s.partido).join(' + ') || '—';
-  const elige = a.selecciones.map((s) => `${s.seleccion}${s.linea ? ` ${s.linea}` : ''}`).join(' + ');
+  const elige = a.selecciones.map((s) => APP.textoSeleccion(s)).join(' + ');
   const pendiente = a.estado === 'pendiente';
   const monto = pendiente ? APP.dinero(a.stake) : APP.dineroSigno(a.ganancia_neta);
   const claseMonto = pendiente ? '' : APP.clase(a.ganancia_neta);

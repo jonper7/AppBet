@@ -7,6 +7,7 @@
   'use strict';
 
   const MUESTRA_MINIMA = 100;
+  const MUESTRA_PEQUENA = 30; // por debajo, un desglose no es una señal fiable
   const unicos = (l) => [...new Set(l.map((x) => String(x || '').trim()).filter(Boolean))];
   const resuelta = (a) => C.esLiquidada(a) && a.estado !== 'anulada';
   const orden = (a) => a.fecha_liquidacion || a.fecha_hora;
@@ -25,6 +26,7 @@
     return {
       nombre,
       n: lista.length,
+      pequena: lista.length < MUESTRA_PEQUENA,
       apostado: C.totalApostado(lista),
       neto: C.gananciaNetaTotal(lista),
       yield: C.yieldTotal(lista),
@@ -100,6 +102,24 @@
     return { suficiente: true, n: puntos.length, minimo, brier, brierMercado, tramos };
   }
 
+  /**
+   * Costo de levantar bloqueos en un mes, a partir del registro de cambios (que conserva también los
+   * bloqueos que luego se reactivaron): cuántos se levantaron y qué se apostó después, dentro de lo que cubría cada uno.
+   * Un bloqueo de pérdida mensual cubre todo el mes; los demás, solo el día.
+   */
+  function costoBloqueos(log, apuestas, mes) {
+    const eventos = (log || []).filter((l) => l.tipo === 'bloqueo_levantado' && String(l.fecha_hora).slice(0, 7) === mes);
+    const cubre = (e, a) => (String(e.periodo).length === 7 ? a.mes === e.periodo : String(a.fecha_hora).slice(0, 10) === e.periodo)
+      && a.fecha_hora >= e.fecha_hora;
+    const afectadas = apuestas.filter((a) => eventos.some((e) => cubre(e, a)));
+    return {
+      n: eventos.length,
+      apuestas: afectadas.length,
+      apostado: C.redondear2(afectadas.reduce((s, a) => s + a.stake, 0)),
+      neto: C.gananciaNetaTotal(afectadas),
+    };
+  }
+
   /** Curva de saldo: banca inicial + ganancia acumulada, en orden de liquidación. */
   function curvaSaldo(apuestas, bancaInicial) {
     let saldo = bancaInicial;
@@ -139,5 +159,5 @@
     };
   }
 
-  return { MUESTRA_MINIMA, DIMENSIONES, desglose, evApuesta, evPromedio, clvPromedio, calibracion, curvaSaldo, resumenMes };
+  return { MUESTRA_MINIMA, MUESTRA_PEQUENA, DIMENSIONES, costoBloqueos, desglose, evApuesta, evPromedio, clvPromedio, calibracion, curvaSaldo, resumenMes };
 });
