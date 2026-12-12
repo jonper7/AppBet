@@ -5,7 +5,7 @@ const HOJA_APUESTA = {
   stakeManual: false, // true cuando el usuario escribe el stake; si no, se calcula solo
   validando: false, // se activa al pulsar Registrar: entonces se muestran también los campos faltantes
   recientes: [], // partidos de hoy y ayer, para repetirlos con un toque
-  CODIGOS_CAMPO: ['casa', 'stake', 'fuente', 'estado_emocional', 'confianza', 'partido', 'liga', 'fecha_partido', 'mercado', 'seleccion', 'cuota', 'prob_propia', 'linea', 'selecciones'],
+  CODIGOS_CAMPO: ['casa', 'stake', 'fuente', 'estado_emocional', 'confianza', 'partido', 'equipo_local', 'equipo_visitante', 'liga', 'fecha_partido', 'mercado', 'seleccion', 'cuota', 'prob_propia', 'linea', 'selecciones'],
 
   /** Para comparar sin importar mayúsculas, tildes ni espacios sobrantes. */
   plegar(t) {
@@ -15,14 +15,38 @@ const HOJA_APUESTA = {
   /** Campo de texto con desplegable: se puede escribir algo nuevo o elegir de la lista guardada (con desplazamiento). */
   combo(nombre, etiqueta, lista, completo = false) {
     const items = (lista || []).map((n) => `<button type="button" class="combo__item" data-valor="${APP.esc(n)}">${APP.esc(n)}</button>`).join('');
-    const flecha = items
-      ? '<button type="button" class="combo__flecha" aria-label="Ver la lista guardada"><svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1 5 5 5-5"/></svg></button>'
-      : '';
     return `<div class="campo${completo ? ' campo--completo' : ''}"><span>${etiqueta}</span>
-      <div class="combo${items ? ' combo--con-lista' : ''}">
-        <input name="${nombre}" autocomplete="off" aria-label="${etiqueta}">${flecha}
-        ${items ? `<div class="combo__lista" role="listbox" hidden>${items}</div>` : ''}
+      <div class="combo">
+        <input name="${nombre}" autocomplete="off" aria-label="${etiqueta}">
+        <button type="button" class="combo__flecha" aria-label="Ver la lista guardada"${items ? '' : ' hidden'}><svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1 5 5 5-5"/></svg></button>
+        <div class="combo__lista" role="listbox" hidden>${items}</div>
       </div></div>`;
+  },
+
+  /** Cambia las opciones de un desplegable ya dibujado (la flecha solo se ve si hay opciones). */
+  llenarCombo(combo, lista) {
+    const l = combo.querySelector('.combo__lista');
+    l.innerHTML = lista.map((n) => `<button type="button" class="combo__item" data-valor="${APP.esc(n)}">${APP.esc(n)}</button>`).join('');
+    l.hidden = true;
+    combo.classList.remove('abierto');
+    combo.querySelector('.combo__flecha').hidden = !lista.length;
+  },
+
+  /** Los equipos dependen de la liga: sin liga están bloqueados; con liga se ofrecen los guardados de esa liga. */
+  actualizarEquipos(i) {
+    const f = this.form;
+    const liga = f.elements[`liga_${i}`].value;
+    const hayLiga = this.plegar(liga) !== '';
+    const equipos = hayLiga ? DATOS.equiposDe(APP.estado.datos, liga.trim()) : [];
+    ['local', 'visitante'].forEach((rol) => {
+      const campo = f.elements[`equipo_${rol}_${i}`];
+      campo.disabled = !hayLiga;
+      campo.placeholder = !hayLiga ? 'Primero elige la liga' : (equipos.length ? 'Escribe o elige…' : 'Escribe el equipo…');
+      this.llenarCombo(campo.closest('.combo'), equipos);
+    });
+    f.querySelector(`[data-ayuda-equipos="${i}"]`).textContent = !hayLiga
+      ? 'Elige primero la liga para ver sus equipos.'
+      : (equipos.length ? `${equipos.length} ${equipos.length === 1 ? 'equipo guardado' : 'equipos guardados'} de esta liga; si es nuevo, escríbelo y se guarda.` : 'Aún no hay equipos guardados de esta liga: se guardarán al registrar.');
   },
 
   cerrarListas(excepto) {
@@ -92,9 +116,11 @@ const HOJA_APUESTA = {
     return `<fieldset class="seleccion-bloque" data-i="${i}"${i ? ' hidden' : ''} style="margin:0;border:1px solid var(--borde)">
       <div class="seleccion-bloque__tit">Selección ${n}</div>
       <div class="campos">
-        <label class="campo campo--completo"><span>Partido</span><input name="partido_${i}" placeholder="Local vs Visitante" autocomplete="off"></label>
         ${this.fichasRecientes(i)}
         ${this.combo(`liga_${i}`, 'Liga', ligas, true)}
+        ${this.combo(`equipo_local_${i}`, 'Equipo local', [], true)}
+        ${this.combo(`equipo_visitante_${i}`, 'Equipo visitante', [], true)}
+        <div class="campo__ayuda campo--completo" data-ayuda-equipos="${i}" style="margin-top:-6px"></div>
         <div class="campo campo--completo" data-fecha="${i}"><span>Fecha y hora del partido</span>
           <div class="fecha-fila">
             <input type="date" name="fecha_dia_${i}" aria-label="Fecha del partido">
@@ -190,7 +216,7 @@ const HOJA_APUESTA = {
       </form>`, () => { this.form = null; });
     this.form = el.querySelector('#form-apuesta');
     this.enlazar(el);
-    this.form.querySelectorAll('[data-i]').forEach((b) => this.aplicarMercado(Number(b.dataset.i)));
+    this.form.querySelectorAll('[data-i]').forEach((b) => { const i = Number(b.dataset.i); this.aplicarMercado(i); this.actualizarEquipos(i); });
     this.sincronizar();
     this.actualizar();
   },
@@ -238,12 +264,13 @@ const HOJA_APUESTA = {
     const i = this.cantidad;
     if (!f.querySelector(`[data-i="${i}"]`)) f.querySelector('#ap-selecciones').insertAdjacentHTML('beforeend', this.bloqueSeleccion(i, this.ligas));
     this.aplicarMercado(i);
+    this.actualizarEquipos(i);
     this.cantidad += 1;
     this.sincronizar();
     this.actualizar();
     const bloque = f.querySelector(`[data-i="${i}"]`);
     bloque.scrollIntoView({ behavior: APP.reducirMovimiento() ? 'auto' : 'smooth', block: 'start' });
-    if (!('ontouchstart' in window)) f.elements[`partido_${i}`].focus();
+    if (!('ontouchstart' in window)) f.elements[`liga_${i}`].focus();
   },
 
   /** Quita la última selección y vacía sus campos (las dos primeras de una combinada no se quitan). */
@@ -257,6 +284,7 @@ const HOJA_APUESTA = {
       else c.value = '';
     });
     this.aplicarMercado(this.cantidad - 1);
+    this.actualizarEquipos(this.cantidad - 1);
     this.cantidad -= 1;
     this.sincronizar();
     this.actualizar();
@@ -270,8 +298,9 @@ const HOJA_APUESTA = {
       c.value = valor;
       c.dispatchEvent(new Event('input', { bubbles: true }));
     };
-    poner(`partido_${i}`, r.partido);
     poner(`liga_${i}`, r.liga || '');
+    poner(`equipo_local_${i}`, r.equipo_local || '');
+    poner(`equipo_visitante_${i}`, r.equipo_visitante || '');
     const [dia, hora] = String(r.fecha_partido || '').split('T');
     poner(`fecha_dia_${i}`, dia || '');
     poner(`fecha_hora_${i}`, hora || '');
@@ -282,6 +311,8 @@ const HOJA_APUESTA = {
     const f = this.form;
     f.addEventListener('input', (e) => {
       if (e.target.name === 'stake') this.stakeManual = true;
+      const mLiga = /^liga_(\d+)$/.exec(e.target.name || '');
+      if (mLiga) this.actualizarEquipos(Number(mLiga[1]));
       const combo = e.target.closest && e.target.closest('.combo');
       if (combo) this.filtrarLista(combo);
       this.actualizar();
@@ -381,7 +412,8 @@ const HOJA_APUESTA = {
       const dia = g(`fecha_dia_${i}`);
       const hora = g(`fecha_hora_${i}`);
       const sel = {
-        partido: g(`partido_${i}`), liga: g(`liga_${i}`), fecha_partido: dia && hora ? `${dia}T${hora}` : '', mercado: g(`mercado_${i}`),
+        partido: g(`equipo_local_${i}`).trim() && g(`equipo_visitante_${i}`).trim() ? `${g(`equipo_local_${i}`).trim()} vs ${g(`equipo_visitante_${i}`).trim()}` : '',
+        equipo_local: g(`equipo_local_${i}`).trim(), equipo_visitante: g(`equipo_visitante_${i}`).trim(), liga: g(`liga_${i}`), fecha_partido: dia && hora ? `${dia}T${hora}` : '', mercado: g(`mercado_${i}`),
         seleccion: g(`mercado_${i}`) === 'otro' ? g(`seleccion_libre_${i}`) : g(`seleccion_${i}`),
         linea: guia.linea ? this.lineaTexto(g(`linea_${i}`)) : '', cuota: num(`cuota_${i}`), prob_propia: g(`prob_propia_${i}`), nota: g(`nota_${i}`),
       };

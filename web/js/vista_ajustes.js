@@ -69,6 +69,7 @@ APP.vistas.ajustes = {
 
         ${this.bloqueCatalogo('casas', 'Casas de apuestas', DATOS.catalogoDe(datos, 'casas'), 'Aún no hay casas. Se guardan solas al registrar una apuesta, o añádelas aquí.')}
         ${this.bloqueCatalogo('ligas', 'Ligas', DATOS.catalogoDe(datos, 'ligas'), 'Aún no hay ligas. Se guardan solas al registrar una apuesta, o añádelas aquí.')}
+        ${this.bloqueEquipos(datos)}
 
         ${levantados.length || costo.n ? `<section class="bloque"><div class="bloque__cab"><div class="bloque__tit">Bloqueos levantados</div></div>${levantados.length ? `<div class="reglas">${bloqueos}</div>` : ''}${lineaCosto}</section>` : ''}
 
@@ -101,6 +102,8 @@ APP.vistas.ajustes = {
 
     el.querySelector('#form-config').addEventListener('submit', (e) => { e.preventDefault(); this.guardar(e.target, siguiente); });
     el.querySelector('#archivo-copia').addEventListener('change', (e) => this.importar(e.target));
+    const selLiga = el.querySelector('#eq-liga');
+    if (selLiga) selLiga.addEventListener('change', () => { APP.ajustesLiga = selLiga.value; APP.pintar(); });
   },
 
   /** Lista editable de casas o ligas: lo que se ofrece como fichas al registrar una apuesta. */
@@ -116,6 +119,31 @@ APP.vistas.ajustes = {
         <button class="mini mini--principal" type="button" data-accion="catalogo_add" data-tipo="${tipo}">+ Añadir</button></div>
       <div class="catalogo">${filas || `<div class="vacio vacio--lista">${vacio}</div>`}</div>
       <p class="bloque__sub" style="margin-top:12px">Las que escribas al registrar se guardan solas. Renombrar o quitar solo cambia esta lista: las apuestas ya registradas conservan el nombre con que se guardaron.</p>
+    </section>`;
+  },
+
+  /** Equipos de cada liga: lo que se ofrece al elegir esa liga al registrar. */
+  bloqueEquipos(datos) {
+    const ligas = DATOS.catalogoDe(datos, 'ligas');
+    if (!ligas.length) {
+      return `<section class="bloque"><div class="bloque__cab"><div><div class="bloque__tit">Equipos por liga</div>
+        <div class="bloque__sub">Primero necesitas al menos una liga: se guardan solas al registrar una apuesta, o añádelas arriba.</div></div></div></section>`;
+    }
+    if (!ligas.includes(APP.ajustesLiga)) APP.ajustesLiga = ligas[0];
+    const equipos = DATOS.equiposDe(datos, APP.ajustesLiga);
+    const filas = equipos.map((n, i) => `
+      <div class="catalogo__fila"><span class="catalogo__nombre">${APP.esc(n)}</span>
+        <span class="catalogo__acc">
+          <button class="mini" type="button" data-accion="equipo_ren" data-i="${i}">Renombrar</button>
+          <button class="mini mini--rojo" type="button" data-accion="equipo_del" data-i="${i}">Quitar</button>
+        </span></div>`).join('');
+    return `<section class="bloque">
+      <div class="bloque__cab"><div><div class="bloque__tit">Equipos por liga</div><div class="bloque__sub">Cada liga guarda sus equipos y los ofrece al elegirla al registrar.</div></div></div>
+      <label class="campo"><span>Liga</span><select id="eq-liga">${ligas.map((l) => `<option value="${APP.esc(l)}"${l === APP.ajustesLiga ? ' selected' : ''}>${APP.esc(l)}</option>`).join('')}</select></label>
+      <div class="bloque__cab" style="margin:14px 0 6px"><div class="bloque__sub">${equipos.length} ${equipos.length === 1 ? 'equipo guardado' : 'equipos guardados'}</div>
+        <button class="mini mini--principal" type="button" data-accion="equipo_add">+ Añadir</button></div>
+      <div class="catalogo">${filas || '<div class="vacio vacio--lista">Aún no hay equipos de esta liga. Se guardan solos al registrar una apuesta, o añádelos aquí.</div>'}</div>
+      <p class="bloque__sub" style="margin-top:12px">Renombrar o quitar solo cambia esta lista: las apuestas ya registradas conservan el nombre con que se guardaron.</p>
     </section>`;
   },
 
@@ -253,4 +281,53 @@ APP.acciones.catalogo_del = async (el) => {
     aceptar: 'Quitar', peligro: true,
   });
   if (ok) await APP.catalogo.guardar(tipo, lista.filter((_, k) => k !== i), 'Quitada de la lista');
+};
+
+/** Acciones de los equipos de la liga elegida en Ajustes. */
+APP.ajustesLiga = null;
+APP.equipos = {
+  actual: () => DATOS.equiposDe(APP.estado.datos, APP.ajustesLiga),
+  repetido: (nombre, omitir) => APP.equipos.actual().some((x, i) => i !== omitir && DATOS.plegar(x) === DATOS.plegar(nombre)),
+  async guardar(lista, mensaje) {
+    try {
+      await APP.db.guardarEquipos(APP.ajustesLiga, lista);
+      await APP.refrescar();
+      APP.aviso(mensaje);
+    } catch (e) { APP.aviso(e.message); }
+  },
+};
+
+APP.acciones.equipo_add = async () => {
+  const v = await DIALOGO.formulario({
+    titulo: 'Añadir equipo',
+    mensaje: `Liga: <b>${APP.esc(APP.ajustesLiga)}</b>`,
+    campos: [{ id: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true }],
+    aceptar: 'Añadir',
+    validar: (x) => (APP.equipos.repetido(x.nombre, -1) ? { nombre: 'Ya está en la lista.' } : null),
+  });
+  if (v) await APP.equipos.guardar([...APP.equipos.actual(), v.nombre], 'Equipo añadido');
+};
+
+APP.acciones.equipo_ren = async (el) => {
+  const i = Number(el.dataset.i);
+  const lista = APP.equipos.actual();
+  const v = await DIALOGO.formulario({
+    titulo: 'Renombrar equipo',
+    mensaje: 'Solo cambia el nombre en la lista. Las apuestas ya registradas no se modifican.',
+    campos: [{ id: 'nombre', etiqueta: 'Nombre', tipo: 'texto', valor: lista[i], requerido: true }],
+    aceptar: 'Guardar',
+    validar: (x) => (APP.equipos.repetido(x.nombre, i) ? { nombre: 'Ya está en la lista.' } : null),
+  });
+  if (v) await APP.equipos.guardar(lista.map((n, k) => (k === i ? v.nombre : n)), 'Nombre actualizado');
+};
+
+APP.acciones.equipo_del = async (el) => {
+  const i = Number(el.dataset.i);
+  const lista = APP.equipos.actual();
+  const ok = await DIALOGO.confirmar({
+    titulo: `¿Quitar «${lista[i]}»?`,
+    mensaje: 'Se quita solo de la lista de esta liga. Las apuestas ya registradas no cambian, y si vuelves a escribirlo se guardará de nuevo.',
+    aceptar: 'Quitar', peligro: true,
+  });
+  if (ok) await APP.equipos.guardar(lista.filter((_, k) => k !== i), 'Equipo quitado');
 };

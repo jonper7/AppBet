@@ -67,7 +67,7 @@
       const verdadera = Math.min(0.95, Math.max(0.05, prob / 100 - 0.02 + (azar() - 0.5) * 0.08)); // algo sobreconfiado
       return {
         id: `demo-s${apuestaId.slice(6)}-${orden}`, apuesta_id: apuestaId, orden,
-        partido: `${local} vs ${visitante}`, liga: elegir(LIGAS), fecha_partido: `${dia}T${p2(horaPartido)}:00`,
+        partido: `${local} vs ${visitante}`, equipo_local: local, equipo_visitante: visitante, liga: elegir(LIGAS), fecha_partido: `${dia}T${p2(horaPartido)}:00`,
         mercado, seleccion: elegir(opciones), linea, cuota, prob_propia: prob,
         // en los totales, «a quién aplica» (formato de la v1.5.0)
         ...(linea ? { aplica_a: elegir(['total', 'total', 'local', 'visitante']) } : {}),

@@ -79,6 +79,12 @@
       .map((x) => Object.assign(x, { sube: LIMITES_QUE_AFLOJAN.includes(x.clave) && x.despues > x.antes }));
   }
 
+  /** «A vs B», «A - B» o «A – B» → { local, visitante }; null si no tiene ese formato. */
+  function separarPartido(texto) {
+    const partes = String(texto || '').split(/\s+(?:vs\.?|v|-|–|—)\s+/i).map((p) => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
+    return partes.length === 2 ? { local: partes[0], visitante: partes[1] } : null;
+  }
+
   const ayerDe = (dia) => {
     const d = new Date(`${dia}T12:00:00`);
     d.setDate(d.getDate() - 1);
@@ -96,7 +102,8 @@
         const clave = normalizar(s.partido);
         if (!clave || vistos.has(clave)) return;
         vistos.add(clave);
-        salida.push({ partido: s.partido, liga: s.liga, fecha_partido: s.fecha_partido });
+        const eq = s.equipo_local && s.equipo_visitante ? { local: s.equipo_local, visitante: s.equipo_visitante } : separarPartido(s.partido);
+        salida.push({ partido: s.partido, liga: s.liga, fecha_partido: s.fecha_partido, equipo_local: eq ? eq.local : s.partido, equipo_visitante: eq ? eq.visitante : '' });
       });
     });
     return salida.slice(0, max);
@@ -167,7 +174,13 @@
     if (!(b.confianza >= 1 && b.confianza <= 5)) err('confianza', 'La confianza va de 1 a 5.');
     (b.selecciones || []).forEach((s, i) => {
       const n = i + 1;
-      if (!String(s.partido || '').trim()) err('partido', `Selección ${n}: indica el partido.`);
+      if (s.equipo_local !== undefined || s.equipo_visitante !== undefined) {
+        const local = String(s.equipo_local || '').trim();
+        const visit = String(s.equipo_visitante || '').trim();
+        if (!local) err('equipo_local', `Selección ${n}: indica el equipo local.`);
+        if (!visit) err('equipo_visitante', `Selección ${n}: indica el equipo visitante.`);
+        if (local && visit && normalizar(local) === normalizar(visit)) err('equipos_iguales', `Selección ${n}: el equipo local y el visitante no pueden ser el mismo.`);
+      } else if (!String(s.partido || '').trim()) err('partido', `Selección ${n}: indica el partido.`);
       if (!String(s.liga || '').trim()) err('liga', `Selección ${n}: indica la liga.`);
       if (!s.fecha_partido) err('fecha_partido', `Selección ${n}: indica la fecha y la hora del partido.`);
       if (!s.mercado) err('mercado', `Selección ${n}: indica el mercado.`);
@@ -360,7 +373,7 @@
 
   return {
     PARAMETROS_POR_DEFECTO, LIMITE_SELECCIONES, MERCADOS_CON_LINEA, MERCADOS_CON_APLICA_A,
-    normalizar, infoConfig, cambiosConfig, partidosRecientes, CUOTA_MINIMA_VALIDA, mesDe, diaDe, mesSiguiente, configVigente,
+    normalizar, infoConfig, cambiosConfig, partidosRecientes, separarPartido, CUOTA_MINIMA_VALIDA, mesDe, diaDe, mesSiguiente, configVigente,
     validarConfig, overrideActivo, situacion, validarCampos, evaluarApuesta, estadoReglas,
   };
 });

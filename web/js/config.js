@@ -1,6 +1,6 @@
 /* config.js — constantes de la interfaz (los parámetros de reglas viven en la base, no aquí). */
 const CONFIG = {
-  VERSION: '1.5.0',
+  VERSION: '1.5.1',
   MERCADOS: ['1X2', 'doble oportunidad', 'goles', 'BTTS', 'córners', 'tiros', 'otro'],
   // Guía por mercado: opciones de «Selección», si pide línea (con ejemplo) y una ayuda breve
   MERCADOS_GUIA: {

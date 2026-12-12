@@ -122,6 +122,33 @@
     return unirNombres([], origen);
   }
 
+  // ---------- Equipos por liga ----------
+
+  /** Clave de la liga dentro del catálogo de equipos (ignora mayúsculas y tildes); null si no existe. */
+  const claveLiga = (mapa, liga) => Object.keys(mapa || {}).find((k) => plegar(k) === plegar(liga)) || null;
+
+  const mapaEquipos = (datos) => {
+    const m = datos.ajustes.catalogo_equipos;
+    return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+  };
+
+  /** Equipos de una liga: los guardados o, si aún no hay lista para esa liga, los que salen del historial. */
+  function equiposDe(datos, liga) {
+    if (!limpiar(liga)) return [];
+    const mapa = mapaEquipos(datos);
+    const clave = claveLiga(mapa, liga);
+    if (clave) return mapa[clave];
+    const nombres = [];
+    datos.selecciones.filter((s) => plegar(s.liga) === plegar(liga)).forEach((s) => {
+      if (s.equipo_local || s.equipo_visitante) nombres.push(s.equipo_local, s.equipo_visitante);
+      else {
+        const p = R.separarPartido(s.partido);
+        if (p) nombres.push(p.local, p.visitante);
+      }
+    });
+    return unirNombres([], nombres.filter(Boolean));
+  }
+
   // ---------- Instancia ----------
 
   function crear(adaptador) {
@@ -183,6 +210,14 @@
             prob_propia: s.prob_propia === '' || s.prob_propia == null ? null : prob,
             nota: String(s.nota || '').trim(),
           };
+          // equipos: si vienen por separado, el partido se compone con ellos
+          const eqLocal = limpiar(s.equipo_local);
+          const eqVisit = limpiar(s.equipo_visitante);
+          if (eqLocal || eqVisit) {
+            sel.equipo_local = eqLocal;
+            sel.equipo_visitante = eqVisit;
+            if (eqLocal && eqVisit) sel.partido = `${eqLocal} vs ${eqVisit}`;
+          }
           // solo los mercados de totales llevan «a quién aplica» (total, local o visitante); por defecto, total
           if (R.MERCADOS_CON_APLICA_A.includes(s.mercado)) {
             sel.aplica_a = ['total', 'local', 'visitante'].includes(s.aplica_a) ? s.aplica_a : 'total';
@@ -210,6 +245,24 @@
       const itemsCatalogo = [];
       if (casasNuevas.length !== casas.length) itemsCatalogo.push(['ajustes', { clave: 'catalogo_casas', valor: casasNuevas }]);
       if (ligasNuevas.length !== ligas.length) itemsCatalogo.push(['ajustes', { clave: 'catalogo_ligas', valor: ligasNuevas }]);
+
+      // Equipos: cada liga guarda los suyos, con la misma escritura canónica (sin duplicar por mayúsculas ni tildes).
+      const mapa = Object.assign({}, mapaEquipos(datos));
+      let equiposTocados = false;
+      b.selecciones.forEach((s) => {
+        if (!s.equipo_local && !s.equipo_visitante) return;
+        const lista = equiposDe({ ajustes: Object.assign({}, datos.ajustes, { catalogo_equipos: mapa }), selecciones: datos.selecciones }, s.liga);
+        s.equipo_local = canonico(lista, s.equipo_local);
+        s.equipo_visitante = canonico(lista, s.equipo_visitante);
+        if (s.equipo_local && s.equipo_visitante) s.partido = `${s.equipo_local} vs ${s.equipo_visitante}`;
+        const nuevaLista = unirNombres(lista, [s.equipo_local, s.equipo_visitante].filter(Boolean));
+        const clave = claveLiga(mapa, s.liga);
+        if (!clave || nuevaLista.length !== mapa[clave].length) {
+          mapa[clave || s.liga] = nuevaLista;
+          equiposTocados = true;
+        }
+      });
+      if (equiposTocados) itemsCatalogo.push(['ajustes', { clave: 'catalogo_equipos', valor: mapa }]);
 
       const id = uuid();
       const apuesta = {
@@ -254,6 +307,32 @@
       await adaptador.guardar([
         ['ajustes', { clave: `catalogo_${tipo}`, valor: despues }],
         entradaLog('catalogo', ahora, { lista: tipo, antes, despues }),
+      ]);
+      return despues;
+    }
+
+    /** Guarda la lista editada de equipos de UNA liga. No toca apuestas ya registradas. */
+    async function guardarEquipos(liga, lista, ahora = reloj()) {
+      const nombreLiga = limpiar(liga);
+      if (!nombreLiga) throw new Error('Elige primero la liga.');
+      const limpia = [];
+      (lista || []).forEach((n) => {
+        const nombre = limpiar(n);
+        if (!nombre) return;
+        if (nombre.length > MAX_LARGO_NOMBRE) throw new Error(`Cada nombre admite hasta ${MAX_LARGO_NOMBRE} caracteres.`);
+        if (limpia.some((x) => plegar(x) === plegar(nombre))) throw new Error(`«${nombre}» está repetido en la lista.`);
+        limpia.push(nombre);
+      });
+      if (limpia.length > MAX_ELEMENTOS_CATALOGO) throw new Error(`La lista admite hasta ${MAX_ELEMENTOS_CATALOGO} equipos.`);
+      const datos = await cargar();
+      const mapa = Object.assign({}, mapaEquipos(datos));
+      const clave = claveLiga(mapa, nombreLiga) || catalogoDe(datos, 'ligas').find((l) => plegar(l) === plegar(nombreLiga)) || nombreLiga;
+      const antes = equiposDe(datos, clave);
+      const despues = ordenar(limpia);
+      mapa[clave] = despues;
+      await adaptador.guardar([
+        ['ajustes', { clave: 'catalogo_equipos', valor: mapa }],
+        entradaLog('catalogo', ahora, { lista: 'equipos', liga: clave, antes, despues }),
       ]);
       return despues;
     }
@@ -456,6 +535,7 @@
           overrides: aj.overrides || [], cierres: aj.cierres || [],
           ...(Array.isArray(aj.catalogo_casas) ? { catalogo_casas: aj.catalogo_casas } : {}),
           ...(Array.isArray(aj.catalogo_ligas) ? { catalogo_ligas: aj.catalogo_ligas } : {}),
+          ...(aj.catalogo_equipos && typeof aj.catalogo_equipos === 'object' ? { catalogo_equipos: aj.catalogo_equipos } : {}),
         },
         capturas,
       };
@@ -527,6 +607,23 @@
         if (unida.length !== actual.length) items.push(['ajustes', { clave: `catalogo_${tipo}`, valor: unida }]);
       });
 
+      // equipos por liga: se unen los de la copia, los de sus selecciones y los que ya hay
+      const mapaImp = Object.assign({}, mapaEquipos(antes));
+      let equiposCambio = false;
+      const sumarEquipos = (liga, nombres) => {
+        if (!limpiar(liga)) return;
+        const clave = claveLiga(mapaImp, liga);
+        const base = clave ? mapaImp[clave] : equiposDe(antes, liga);
+        const unida = unirNombres(base, nombres.filter(Boolean));
+        if (unida.length !== base.length) { mapaImp[clave || limpiar(liga)] = unida; equiposCambio = true; }
+      };
+      const equiposCopia = aj.catalogo_equipos && typeof aj.catalogo_equipos === 'object' ? aj.catalogo_equipos : {};
+      Object.entries(equiposCopia).forEach(([liga, nombres]) => sumarEquipos(liga, Array.isArray(nombres) ? nombres : []));
+      lista(copia.apuestas).forEach((a) => lista(a.selecciones).forEach((s) => {
+        if (s.equipo_local || s.equipo_visitante) sumarEquipos(s.liga, [s.equipo_local, s.equipo_visitante]);
+      }));
+      if (equiposCambio) items.push(['ajustes', { clave: 'catalogo_equipos', valor: mapaImp }]);
+
       if (items.length) await adaptador.guardar(items);
       return cuenta;
     }
@@ -573,12 +670,12 @@
     }
 
     return {
-      guardarCatalogo, obtenerCaptura, guardarAjuste, exportarCopia, importarCopia, respaldarSiToca, listarRespaldos, cerrarMes,
+      guardarCatalogo, guardarEquipos, obtenerCaptura, guardarAjuste, exportarCopia, importarCopia, respaldarSiToca, listarRespaldos, cerrarMes,
       cargar, contexto, asegurarConfig, registrarApuesta, liquidar, revertirLiquidacion,
       actualizarSeleccion, registrarCorreccion, guardarConfig, levantarBloqueo, reactivarBloqueo,
       registrarDeposito,
     };
   }
 
-  return { crear, adaptadorMemoria, adaptadorIDB, ahoraLocal, ErrorReglas, ALMACENES, catalogoDe, plegar };
+  return { crear, adaptadorMemoria, adaptadorIDB, ahoraLocal, ErrorReglas, ALMACENES, catalogoDe, equiposDe, plegar };
 });

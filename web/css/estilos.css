@@ -466,3 +466,6 @@ body.demo .vista { padding-top: calc(54px + var(--zona-arriba)); }
   display: block; margin-top: 2px; font-size: .58rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
   color: var(--ambar); opacity: .9; white-space: normal; line-height: 1.15;
 }
+
+/* equipos: bloqueados hasta elegir la liga */
+.campo input:disabled { opacity: .5; cursor: not-allowed; }
