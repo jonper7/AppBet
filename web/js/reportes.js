@@ -1,9 +1,9 @@
 /* reportes.js — cálculos de la pestaña Análisis y del cierre mensual (funciones puras).
    Trabajan con apuestas que traen su arreglo `selecciones` (ver APP.estado.lista). */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./calculos.js'));
-  else root.REPORTES = factory(root.CALCULOS);
-})(typeof self !== 'undefined' ? self : globalThis, function (C) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./calculos.js'), require('./reglas.js'));
+  else root.REPORTES = factory(root.CALCULOS, root.REGLAS);
+})(typeof self !== 'undefined' ? self : globalThis, function (C, R) {
   'use strict';
 
   const MUESTRA_MINIMA = 100;
@@ -120,6 +120,44 @@
     };
   }
 
+  /**
+   * Estadística de acierto por tipster (solo apuestas con fuente «tipster»). Los alias (nombre viejo → nuevo) juntan
+   * las apuestas de un tipster renombrado; el nombre que se muestra es el de la lista guardada, si existe.
+   */
+  function estadisticaTipsters(apuestas, { alias = {}, catalogo = [] } = {}) {
+    const grupos = new Map();
+    apuestas.filter((a) => a.fuente === 'tipster').forEach((a) => {
+      const resuelto = R.resolverAlias(a.tipster, alias);
+      const clave = R.normalizar(resuelto);
+      if (!grupos.has(clave)) grupos.set(clave, { nombre: resuelto, lista: [] });
+      grupos.get(clave).lista.push(a);
+    });
+    return [...grupos.values()].map(({ nombre, lista }) => {
+      const resueltas = lista.filter(resuelta);
+      const decididas = lista.filter((a) => a.estado === 'ganada' || a.estado === 'perdida');
+      const patas = lista.flatMap((a) => a.selecciones || []).filter((s) => s.resultado === 'ganada' || s.resultado === 'perdida');
+      const patasGanadas = patas.filter((s) => s.resultado === 'ganada').length;
+      return {
+        nombre: catalogo.find((c) => R.normalizar(c) === R.normalizar(nombre)) || nombre || 'Sin nombre',
+        sinNombre: !nombre,
+        apuestas: lista.length,
+        pendientes: lista.filter((a) => a.estado === 'pendiente').length,
+        resueltas: resueltas.length,
+        ganadas: lista.filter((a) => a.estado === 'ganada').length,
+        perdidas: lista.filter((a) => a.estado === 'perdida').length,
+        acierto: C.tasaAcierto(lista),
+        selecciones: patas.length,
+        aciertoSelecciones: patas.length ? patasGanadas / patas.length : null,
+        cuotaMedia: resueltas.length ? C.redondear2(resueltas.reduce((s, a) => s + a.cuota_total, 0) / resueltas.length) : null,
+        apostado: C.totalApostado(lista),
+        neto: C.gananciaNetaTotal(lista),
+        yield: C.yieldTotal(lista),
+        racha: C.rachaActual(lista),
+        pequena: decididas.length < MUESTRA_PEQUENA,
+      };
+    }).sort((a, b) => b.resueltas - a.resueltas || a.nombre.localeCompare(b.nombre, 'es'));
+  }
+
   /** Curva de saldo: banca inicial + ganancia acumulada, en orden de liquidación. */
   function curvaSaldo(apuestas, bancaInicial) {
     let saldo = bancaInicial;
@@ -159,5 +197,5 @@
     };
   }
 
-  return { MUESTRA_MINIMA, MUESTRA_PEQUENA, DIMENSIONES, costoBloqueos, desglose, evApuesta, evPromedio, clvPromedio, calibracion, curvaSaldo, resumenMes };
+  return { MUESTRA_MINIMA, MUESTRA_PEQUENA, DIMENSIONES, costoBloqueos, estadisticaTipsters, desglose, evApuesta, evPromedio, clvPromedio, calibracion, curvaSaldo, resumenMes };
 });

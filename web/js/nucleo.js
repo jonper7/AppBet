@@ -175,7 +175,7 @@ APP.textoLog = (l) => {
     case 'catalogo': {
       const quitados = l.antes.filter((x) => !l.despues.includes(x));
       const nuevos = l.despues.filter((x) => !l.antes.includes(x));
-      const que = l.lista === 'casas' ? 'casas de apuestas' : l.lista === 'equipos' ? `equipos de ${l.liga}` : 'ligas';
+      const que = l.lista === 'casas' ? 'casas de apuestas' : l.lista === 'equipos' ? `equipos de ${l.liga}` : l.lista === 'tipsters' ? 'tipsters' : 'ligas';
       return `Lista de ${que} editada${nuevos.length ? ` · nuevas: ${nuevos.join(', ')}` : ''}${quitados.length ? ` · quitadas: ${quitados.join(', ')}` : ''}`;
     }
     case 'cierre_mes': return `Mes ${APP.nombreMes(l.mes)} cerrado`;

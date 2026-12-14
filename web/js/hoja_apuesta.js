@@ -5,7 +5,7 @@ const HOJA_APUESTA = {
   stakeManual: false, // true cuando el usuario escribe el stake; si no, se calcula solo
   validando: false, // se activa al pulsar Registrar: entonces se muestran también los campos faltantes
   recientes: [], // partidos de hoy y ayer, para repetirlos con un toque
-  CODIGOS_CAMPO: ['casa', 'stake', 'fuente', 'estado_emocional', 'confianza', 'partido', 'equipo_local', 'equipo_visitante', 'liga', 'fecha_partido', 'mercado', 'seleccion', 'cuota', 'prob_propia', 'linea', 'selecciones'],
+  CODIGOS_CAMPO: ['casa', 'stake', 'fuente', 'tipster', 'estado_emocional', 'confianza', 'partido', 'equipo_local', 'equipo_visitante', 'liga', 'fecha_partido', 'mercado', 'seleccion', 'cuota', 'prob_propia', 'linea', 'selecciones'],
 
   /** Para comparar sin importar mayúsculas, tildes ni espacios sobrantes. */
   plegar(t) {
@@ -162,6 +162,9 @@ const HOJA_APUESTA = {
     const radiosConfianza = [1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="confianza" value="${n}"${n === 3 ? ' checked' : ''}>${n}</label>`).join('');
     // la fuente se recuerda: la de la última apuesta registrada
     const ultimaFuente = APP.estado.lista.length ? APP.estado.lista[0].fuente : null;
+    const tipsters = DATOS.catalogoDe(d, 'tipsters');
+    const conTipster = APP.estado.lista.find((a) => a.tipster);
+    const ultimoTipster = conTipster ? REGLAS.resolverAlias(conTipster.tipster, d.ajustes.alias_tipsters) : '';
     // si hoy ya hay una pérdida, el estado emocional se pregunta a la vista (no plegado)
     const perdidaHoy = APP.estado.lista.some((a) => a.fecha_hora.slice(0, 10) === ahora.slice(0, 10) && a.estado === 'perdida');
     const campoEmocion = `<label class="campo"><span>Estado emocional</span><select name="estado_emocional">${opciones(CONFIG.EMOCIONES)}</select>${perdidaHoy ? '<span class="campo__ayuda">Hoy ya tuviste una pérdida: anota cómo estás.</span>' : ''}</label>`;
@@ -197,10 +200,11 @@ const HOJA_APUESTA = {
         <div class="vivo" id="ap-vivo"></div>
         <div class="campo__ayuda" id="ap-prob-ref" hidden style="margin-top:-6px"></div>
         ${perdidaHoy ? campoEmocion : ''}
-        <details class="plegable plegable--caja" id="ap-mas">
+        <details class="plegable plegable--caja" id="ap-mas"${ultimaFuente === 'tipster' ? ' open' : ''}>
           <summary>Más detalles <small>fuente, confianza, captura</small></summary>
           <div class="hoja__cuerpo" style="margin-top:12px">
             <label class="campo"><span>Fuente</span><select name="fuente">${opciones(CONFIG.FUENTES, ultimaFuente)}</select></label>
+            <div id="ap-tipster" hidden>${this.combo('tipster', 'Tipster', tipsters, true)}</div>
             ${perdidaHoy ? '' : campoEmocion}
             <div class="campo"><span>Confianza (1–5)</span><div class="segmentos" role="radiogroup">${radiosConfianza}</div></div>
             <label class="campo campo--completo"><span>Captura del boleto <small class="campo__ayuda">(opcional)</small></span><input type="file" name="archivo_captura" accept="image/*"></label>
@@ -217,6 +221,8 @@ const HOJA_APUESTA = {
     this.form = el.querySelector('#form-apuesta');
     this.enlazar(el);
     this.form.querySelectorAll('[data-i]').forEach((b) => { const i = Number(b.dataset.i); this.aplicarMercado(i); this.actualizarEquipos(i); });
+    if (ultimaFuente === 'tipster' && ultimoTipster) this.form.elements.tipster.value = ultimoTipster;
+    this.sincronizarTipster();
     this.sincronizar();
     this.actualizar();
   },
@@ -240,6 +246,14 @@ const HOJA_APUESTA = {
     f.querySelector(`[data-aplica="${i}"]`).hidden = !guia.aplicaA;
     if (!guia.aplicaA) f.elements[`aplica_${i}`].value = 'total';
     f.querySelector(`[data-ayuda-sel="${i}"]`).textContent = guia.ayuda || '';
+  },
+
+  /** El nombre del tipster solo se pide cuando la fuente es «tipster». */
+  sincronizarTipster() {
+    const f = this.form;
+    const es = f.elements.fuente.value === 'tipster';
+    f.querySelector('#ap-tipster').hidden = !es;
+    this.llenarCombo(f.elements.tipster.closest('.combo'), es ? DATOS.catalogoDe(APP.estado.datos, 'tipsters') : []);
   },
 
   /** Muestra solo las selecciones en uso y los botones de añadir/quitar según el tipo. */
@@ -350,6 +364,7 @@ const HOJA_APUESTA = {
     f.addEventListener('change', (e) => {
       const m = /^mercado_(\d+)$/.exec(e.target.name || '');
       if (m) this.aplicarMercado(Number(m[1]));
+      if (e.target.name === 'fuente') this.sincronizarTipster();
       this.sincronizar();
       this.actualizar();
     });
@@ -421,7 +436,8 @@ const HOJA_APUESTA = {
       selecciones.push(sel);
     }
     return {
-      casa: g('casa'), stake: num('stake'), fuente: g('fuente'), estado_emocional: g('estado_emocional'),
+      casa: g('casa'), stake: num('stake'), fuente: g('fuente'), tipster: g('fuente') === 'tipster' ? g('tipster').trim() : '',
+      estado_emocional: g('estado_emocional'),
       confianza: Number(g('confianza')), recuperando_perdida: f.elements.recuperando.checked, selecciones,
       captura: this.captura || null,
     };

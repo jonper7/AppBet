@@ -13,7 +13,7 @@ APP.vistas.analisis = {
   },
 
   pintar(el) {
-    const { lista, sit } = APP.estado;
+    const { lista, sit, datos } = APP.estado;
     const est = APP.analisis;
     const meses = [...new Set([sit.mes, ...lista.map((a) => a.mes)])].sort().reverse();
     const filtradas = est.mes === 'todo' ? lista : lista.filter((a) => a.mes === est.mes);
@@ -30,6 +30,21 @@ APP.vistas.analisis = {
     const filas = REPORTES.desglose(filtradas, est.dimension);
     const maxNeto = Math.max(...filas.map((f) => Math.abs(f.neto)), 1);
     const cal = REPORTES.calibracion(lista);
+    const tipsters = REPORTES.estadisticaTipsters(filtradas, { alias: datos.ajustes.alias_tipsters || {}, catalogo: DATOS.catalogoDe(datos, 'tipsters') });
+    const tarjetaTipster = (t) => `<div class="tarjeta tipster">
+      <div class="tipster__cab"><div class="tarjeta__etq">${APP.esc(t.nombre)}${t.sinNombre ? ' (apuestas antiguas sin nombre)' : ''}</div>${t.pequena ? '<small class="etiqueta-muestra">muestra pequeña</small>' : ''}</div>
+      <div class="tipster__cuerpo">
+        <div><div class="tarjeta__cifra ${t.acierto !== null ? (t.acierto >= 0.5 ? 'pos' : 'neg') : ''}">${APP.pct(t.acierto, 0)}</div><div class="tarjeta__sub">${t.ganadas}G · ${t.perdidas}P${t.pendientes ? ` · ${t.pendientes} pend.` : ''}</div></div>
+        <div class="tipster__datos">
+          <span>Yield <b class="${APP.clase(t.yield)}">${APP.pctSigno(t.yield, 1)}</b></span>
+          <span>Neto <b class="${APP.clase(t.neto)}">${APP.dineroSigno(t.neto)}</b></span>
+          <span>Selecciones <b>${APP.pct(t.aciertoSelecciones, 0)}</b> <small>(${t.selecciones})</small></span>
+          <span>Cuota media <b>${APP.cuota(t.cuotaMedia)}</b></span>
+          <span>Racha <b>${t.racha.n ? `${t.racha.n} ${t.racha.tipo === 'ganada' ? 'G' : 'P'}` : '—'}</b></span>
+          <span>Apuestas <b>${t.apuestas}</b></span>
+        </div>
+      </div>
+    </div>`;
 
     const tarjeta = (etq, cifra, sub, cls = '') =>
       `<div class="tarjeta"><div class="tarjeta__etq">${etq}</div><div class="tarjeta__cifra ${cls}">${cifra}</div><div class="tarjeta__sub">${sub}</div></div>`;
@@ -96,6 +111,12 @@ APP.vistas.analisis = {
             <div class="tabla__fila tabla__fila--cab"><span>${this.DIMENSIONES.find(([k]) => k === est.dimension)[1]}</span><span class="tabla__num">n</span><span class="tabla__num">Neto</span><span class="tabla__num">Yield</span><span class="tabla__num">Acierto</span></div>
             ${filas.length ? filas.map(filaHtml).join('') : '<div class="vacio vacio--lista">Sin datos en este periodo.</div>'}
           </div>
+        </section>
+
+        <section class="bloque">
+          <div class="bloque__cab"><div><div class="bloque__tit">Tipsters</div><div class="bloque__sub">Acierto de cada tipster en este periodo: ganadas / (ganadas + perdidas). «Selecciones» cuenta cada pata liquidada.</div></div></div>
+          <div class="lista">${tipsters.length ? tipsters.map(tarjetaTipster).join('') : '<div class="vacio vacio--lista">Aún no hay apuestas con fuente «tipster» en este periodo. Al registrar, elige esa fuente y escribe su nombre.</div>'}</div>
+          <p class="bloque__sub" style="margin-top:12px">Los nombres se editan en Ajustes → Tipsters: al renombrar, las estadísticas juntan el nombre antiguo y el nuevo.</p>
         </section>
 
         <section class="bloque">

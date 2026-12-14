@@ -10,6 +10,7 @@
     'Inter', 'Milan', 'Juventus', 'Napoli', 'Bayern', 'Dortmund', 'Leipzig', 'Leverkusen', 'PSG', 'Atlético'];
   const LIGAS = ['LaLiga', 'Premier League', 'Serie A', 'Bundesliga', 'Champions League'];
   const CASAS = ['Bet365', 'Codere', 'Betway'];
+  const TIPSTERS = ['Pronos Pedro', 'Carlos VIP', 'La Tía Lola'];
   const FUENTES = ['análisis propio', 'análisis propio', 'Claude', 'tipster', 'intuición'];
   const EMOCIONES = ['tranquilo', 'tranquilo', 'tranquilo', 'aburrido', 'tras pérdida', 'otro'];
   const MERCADOS = [
@@ -103,6 +104,7 @@
             ganancia_neta: null, fuente: elegir(FUENTES), confianza, estado_emocional: elegir(EMOCIONES),
             recuperando_perdida: false, captura: null, mes: mesTxt,
           };
+          if (base.fuente === 'tipster') base.tipster = elegir(TIPSTERS);
           const pendiente = k === 0 && d >= diaHoy - 1;
           if (!pendiente) {
             const sorteo = azar();

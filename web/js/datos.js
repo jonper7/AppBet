@@ -96,7 +96,7 @@
 
   // ---------- Catálogos de casas y ligas ----------
 
-  const TIPOS_CATALOGO = ['casas', 'ligas'];
+  const TIPOS_CATALOGO = ['casas', 'ligas', 'tipsters'];
   const MAX_ELEMENTOS_CATALOGO = 200;
   const MAX_LARGO_NOMBRE = 60;
 
@@ -118,7 +118,10 @@
   function catalogoDe(datos, tipo) {
     const guardado = datos.ajustes[`catalogo_${tipo}`];
     if (Array.isArray(guardado)) return guardado;
-    const origen = tipo === 'casas' ? datos.apuestas.map((a) => a.casa) : datos.selecciones.map((s) => s.liga);
+    let origen;
+    if (tipo === 'casas') origen = datos.apuestas.map((a) => a.casa);
+    else if (tipo === 'tipsters') origen = datos.apuestas.filter((a) => a.fuente === 'tipster' && a.tipster).map((a) => R.resolverAlias(a.tipster, datos.ajustes.alias_tipsters));
+    else origen = datos.selecciones.map((s) => s.liga);
     return unirNombres([], origen);
   }
 
@@ -193,6 +196,7 @@
         casa: String(b.casa || '').trim(),
         stake: C.redondear2(C.leerNumero(b.stake)),
         fuente: b.fuente,
+        tipster: b.fuente === 'tipster' ? limpiar(b.tipster) : '',
         confianza: Number(b.confianza),
         estado_emocional: b.estado_emocional,
         recuperando_perdida: !!b.recuperando_perdida,
@@ -246,6 +250,12 @@
       if (casasNuevas.length !== casas.length) itemsCatalogo.push(['ajustes', { clave: 'catalogo_casas', valor: casasNuevas }]);
       if (ligasNuevas.length !== ligas.length) itemsCatalogo.push(['ajustes', { clave: 'catalogo_ligas', valor: ligasNuevas }]);
 
+      // Tipster: un nombre antiguo se cambia por el vigente (alias) y se usa la escritura de la lista; lo nuevo se guarda.
+      const tipsters = catalogoDe(datos, 'tipsters');
+      b.tipster = b.fuente === 'tipster' ? canonico(tipsters, R.resolverAlias(b.tipster, datos.ajustes.alias_tipsters)) : '';
+      const tipstersNuevos = b.tipster ? unirNombres(tipsters, [b.tipster]) : tipsters;
+      if (tipstersNuevos.length !== tipsters.length) itemsCatalogo.push(['ajustes', { clave: 'catalogo_tipsters', valor: tipstersNuevos }]);
+
       // Equipos: cada liga guarda los suyos, con la misma escritura canónica (sin duplicar por mayúsculas ni tildes).
       const mapa = Object.assign({}, mapaEquipos(datos));
       let equiposTocados = false;
@@ -271,7 +281,7 @@
         stake: b.stake,
         cuota_total: C.cuotaCombinada(b.selecciones.map((s) => s.cuota)),
         estado: 'pendiente', retorno: null, ganancia_neta: null,
-        fuente: b.fuente, confianza: b.confianza, estado_emocional: b.estado_emocional,
+        fuente: b.fuente, ...(b.tipster ? { tipster: b.tipster } : {}), confianza: b.confianza, estado_emocional: b.estado_emocional,
         recuperando_perdida: b.recuperando_perdida, captura: b.captura ? id : null,
         mes: R.mesDe(ahora),
       };
@@ -309,6 +319,34 @@
         entradaLog('catalogo', ahora, { lista: tipo, antes, despues }),
       ]);
       return despues;
+    }
+
+    /**
+     * Renombra (o une con otro) un tipster. Las apuestas registradas no se tocan: se guarda un alias
+     * «nombre antiguo → nombre nuevo» y las estadísticas juntan los dos nombres.
+     */
+    async function renombrarTipster(viejo, nuevo, ahora = reloj()) {
+      const datos = await cargar();
+      const lista = catalogoDe(datos, 'tipsters');
+      const idx = lista.findIndex((x) => plegar(x) === plegar(viejo));
+      if (idx < 0) throw new Error('Ese tipster no está en la lista.');
+      const nombre = limpiar(nuevo);
+      if (!nombre) throw new Error('Escribe el nuevo nombre.');
+      if (nombre.length > MAX_LARGO_NOMBRE) throw new Error(`Cada nombre admite hasta ${MAX_LARGO_NOMBRE} caracteres.`);
+      const origen = lista[idx];
+      const existente = lista.find((x, i) => i !== idx && plegar(x) === plegar(nombre));
+      const destino = existente || nombre;
+      const alias = Object.assign({}, datos.ajustes.alias_tipsters || {});
+      Object.keys(alias).forEach((k) => { if (plegar(alias[k]) === plegar(origen)) alias[k] = destino; });
+      alias[origen] = destino;
+      Object.keys(alias).forEach((k) => { if (plegar(k) === plegar(alias[k])) delete alias[k]; });
+      const despues = ordenar(lista.filter((_, i) => i !== idx).concat(existente ? [] : [destino]));
+      await adaptador.guardar([
+        ['ajustes', { clave: 'catalogo_tipsters', valor: despues }],
+        ['ajustes', { clave: 'alias_tipsters', valor: alias }],
+        entradaLog('catalogo', ahora, { lista: 'tipsters', antes: lista, despues, alias: { desde: origen, hacia: destino } }),
+      ]);
+      return { lista: despues, alias };
     }
 
     /** Guarda la lista editada de equipos de UNA liga. No toca apuestas ya registradas. */
@@ -536,6 +574,8 @@
           ...(Array.isArray(aj.catalogo_casas) ? { catalogo_casas: aj.catalogo_casas } : {}),
           ...(Array.isArray(aj.catalogo_ligas) ? { catalogo_ligas: aj.catalogo_ligas } : {}),
           ...(aj.catalogo_equipos && typeof aj.catalogo_equipos === 'object' ? { catalogo_equipos: aj.catalogo_equipos } : {}),
+          ...(Array.isArray(aj.catalogo_tipsters) ? { catalogo_tipsters: aj.catalogo_tipsters } : {}),
+          ...(aj.alias_tipsters && typeof aj.alias_tipsters === 'object' ? { alias_tipsters: aj.alias_tipsters } : {}),
         },
         capturas,
       };
@@ -597,13 +637,21 @@
 
       // listas de casas y ligas: se unen las de la app, las de la copia y los nombres de las apuestas importadas
       const antes = await cargar();
+      // alias de tipsters: se suman los de la copia que la app no tenga (los de la app mandan)
+      const aliasCopia = aj.alias_tipsters && typeof aj.alias_tipsters === 'object' ? aj.alias_tipsters : {};
+      const aliasActual = antes.ajustes.alias_tipsters || {};
+      const aliasNuevos = Object.entries(aliasCopia).filter(([k]) => !Object.keys(aliasActual).some((x) => plegar(x) === plegar(k)));
+      if (aliasNuevos.length) items.push(['ajustes', { clave: 'alias_tipsters', valor: Object.assign({}, aliasActual, Object.fromEntries(aliasNuevos)) }]);
+      const aliasUnido = Object.assign({}, aliasCopia, aliasActual);
       const nombresImportados = {
         casas: lista(copia.apuestas).map((a) => a.casa),
         ligas: lista(copia.apuestas).flatMap((a) => lista(a.selecciones).map((s) => s.liga)),
+        tipsters: lista(copia.apuestas).filter((a) => a.fuente === 'tipster' && a.tipster).map((a) => R.resolverAlias(a.tipster, aliasUnido)),
       };
       TIPOS_CATALOGO.forEach((tipo) => {
         const actual = catalogoDe(antes, tipo);
-        const unida = unirNombres(actual, [...lista(aj[`catalogo_${tipo}`]), ...nombresImportados[tipo]]);
+        const deLaCopia = tipo === 'tipsters' ? lista(aj.catalogo_tipsters).map((n) => R.resolverAlias(n, aliasUnido)) : lista(aj[`catalogo_${tipo}`]);
+        const unida = unirNombres(actual, [...deLaCopia, ...nombresImportados[tipo]]);
         if (unida.length !== actual.length) items.push(['ajustes', { clave: `catalogo_${tipo}`, valor: unida }]);
       });
 
@@ -670,7 +718,7 @@
     }
 
     return {
-      guardarCatalogo, guardarEquipos, obtenerCaptura, guardarAjuste, exportarCopia, importarCopia, respaldarSiToca, listarRespaldos, cerrarMes,
+      guardarCatalogo, renombrarTipster, guardarEquipos, obtenerCaptura, guardarAjuste, exportarCopia, importarCopia, respaldarSiToca, listarRespaldos, cerrarMes,
       cargar, contexto, asegurarConfig, registrarApuesta, liquidar, revertirLiquidacion,
       actualizarSeleccion, registrarCorreccion, guardarConfig, levantarBloqueo, reactivarBloqueo,
       registrarDeposito,

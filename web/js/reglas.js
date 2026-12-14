@@ -79,6 +79,22 @@
       .map((x) => Object.assign(x, { sube: LIMITES_QUE_AFLOJAN.includes(x.clave) && x.despues > x.antes }));
   }
 
+  /** Sigue los alias de nombres (viejo → nuevo) hasta el nombre vigente. Tolera cadenas y evita ciclos. */
+  function resolverAlias(nombre, alias) {
+    let actual = String(nombre || '').trim();
+    const mapa = alias || {};
+    const vistos = new Set();
+    for (let paso = 0; paso < 10; paso += 1) {
+      const clave = normalizar(actual);
+      if (!clave || vistos.has(clave)) break;
+      vistos.add(clave);
+      const k = Object.keys(mapa).find((x) => normalizar(x) === clave);
+      if (!k || normalizar(mapa[k]) === clave) break;
+      actual = String(mapa[k]).trim();
+    }
+    return actual;
+  }
+
   /** «A vs B», «A - B» o «A – B» → { local, visitante }; null si no tiene ese formato. */
   function separarPartido(texto) {
     const partes = String(texto || '').split(/\s+(?:vs\.?|v|-|–|—)\s+/i).map((p) => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
@@ -170,6 +186,7 @@
     if (!String(b.casa || '').trim()) err('casa', 'Indica la casa de apuestas.');
     if (!(Number.isFinite(b.stake) && b.stake > 0)) err('stake', 'El stake debe ser mayor que 0.');
     if (!b.fuente) err('fuente', 'Indica la fuente del pick.');
+    if (b.fuente === 'tipster' && !String(b.tipster || '').trim()) err('tipster', 'Indica qué tipster te dio el pick.');
     if (!b.estado_emocional) err('estado_emocional', 'Indica tu estado emocional.');
     if (!(b.confianza >= 1 && b.confianza <= 5)) err('confianza', 'La confianza va de 1 a 5.');
     (b.selecciones || []).forEach((s, i) => {
@@ -373,7 +390,7 @@
 
   return {
     PARAMETROS_POR_DEFECTO, LIMITE_SELECCIONES, MERCADOS_CON_LINEA, MERCADOS_CON_APLICA_A,
-    normalizar, infoConfig, cambiosConfig, partidosRecientes, separarPartido, CUOTA_MINIMA_VALIDA, mesDe, diaDe, mesSiguiente, configVigente,
+    normalizar, infoConfig, cambiosConfig, partidosRecientes, separarPartido, resolverAlias, CUOTA_MINIMA_VALIDA, mesDe, diaDe, mesSiguiente, configVigente,
     validarConfig, overrideActivo, situacion, validarCampos, evaluarApuesta, estadoReglas,
   };
 });

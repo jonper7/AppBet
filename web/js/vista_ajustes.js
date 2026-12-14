@@ -70,6 +70,7 @@ APP.vistas.ajustes = {
         ${this.bloqueCatalogo('casas', 'Casas de apuestas', DATOS.catalogoDe(datos, 'casas'), 'Aún no hay casas. Se guardan solas al registrar una apuesta, o añádelas aquí.')}
         ${this.bloqueCatalogo('ligas', 'Ligas', DATOS.catalogoDe(datos, 'ligas'), 'Aún no hay ligas. Se guardan solas al registrar una apuesta, o añádelas aquí.')}
         ${this.bloqueEquipos(datos)}
+        ${this.bloqueCatalogo('tipsters', 'Tipsters', DATOS.catalogoDe(datos, 'tipsters'), 'Aún no hay tipsters. Se guardan solos al registrar una apuesta con fuente «tipster», o añádelos aquí.')}
 
         ${levantados.length || costo.n ? `<section class="bloque"><div class="bloque__cab"><div class="bloque__tit">Bloqueos levantados</div></div>${levantados.length ? `<div class="reglas">${bloqueos}</div>` : ''}${lineaCosto}</section>` : ''}
 
@@ -118,7 +119,9 @@ APP.vistas.ajustes = {
       <div class="bloque__cab"><div><div class="bloque__tit">${titulo}</div><div class="bloque__sub">${lista.length} ${lista.length === 1 ? 'guardada' : 'guardadas'} · se ofrecen al registrar</div></div>
         <button class="mini mini--principal" type="button" data-accion="catalogo_add" data-tipo="${tipo}">+ Añadir</button></div>
       <div class="catalogo">${filas || `<div class="vacio vacio--lista">${vacio}</div>`}</div>
-      <p class="bloque__sub" style="margin-top:12px">Las que escribas al registrar se guardan solas. Renombrar o quitar solo cambia esta lista: las apuestas ya registradas conservan el nombre con que se guardaron.</p>
+      <p class="bloque__sub" style="margin-top:12px">${tipo === 'tipsters'
+        ? 'Los que escribas al registrar se guardan solos. Al renombrar, las apuestas ya registradas no se modifican, pero las estadísticas juntan el nombre antiguo y el nuevo. Si lo renombras con el nombre de otro tipster de la lista, se unen. Quitar solo cambia la lista.'
+        : 'Las que escribas al registrar se guardan solas. Renombrar o quitar solo cambia esta lista: las apuestas ya registradas conservan el nombre con que se guardaron.'}</p>
     </section>`;
   },
 
@@ -233,7 +236,7 @@ APP.acciones.descargar_respaldo = async (el) => {
 
 /** Acciones de las listas de casas y ligas. */
 APP.catalogo = {
-  etiqueta: (tipo) => (tipo === 'casas' ? 'casa' : 'liga'),
+  etiqueta: (tipo) => (tipo === 'casas' ? 'casa' : tipo === 'tipsters' ? 'tipster' : 'liga'),
   actual: (tipo) => DATOS.catalogoDe(APP.estado.datos, tipo),
   /** Valida que el nombre no exista ya (ignorando mayúsculas y tildes), salvo el elemento que se edita. */
   repetido: (tipo, nombre, omitir) => APP.catalogo.actual(tipo).some((x, i) => i !== omitir && DATOS.plegar(x) === DATOS.plegar(nombre)),
@@ -260,6 +263,7 @@ APP.acciones.catalogo_add = async (el) => {
 APP.acciones.catalogo_ren = async (el) => {
   const tipo = el.dataset.tipo;
   const i = Number(el.dataset.i);
+  if (tipo === 'tipsters') { await APP.renombrarTipster(i); return; }
   const lista = APP.catalogo.actual(tipo);
   const v = await DIALOGO.formulario({
     titulo: `Renombrar ${APP.catalogo.etiqueta(tipo)}`,
@@ -330,4 +334,23 @@ APP.acciones.equipo_del = async (el) => {
     aceptar: 'Quitar', peligro: true,
   });
   if (ok) await APP.equipos.guardar(lista.filter((_, k) => k !== i), 'Equipo quitado');
+};
+
+/** Renombrar un tipster: no toca las apuestas, junta las estadísticas del nombre antiguo y el nuevo (alias). */
+APP.renombrarTipster = async (i) => {
+  const lista = APP.catalogo.actual('tipsters');
+  const viejo = lista[i];
+  const v = await DIALOGO.formulario({
+    titulo: 'Renombrar tipster',
+    mensaje: `Las apuestas ya registradas <b>no se modifican</b>, pero las estadísticas de «${APP.esc(viejo)}» pasan a contarse con el nombre nuevo. Si escribes el nombre de otro tipster de la lista, <b>se unen</b>.`,
+    campos: [{ id: 'nombre', etiqueta: 'Nombre nuevo', tipo: 'texto', valor: viejo, requerido: true }],
+    aceptar: 'Guardar',
+  });
+  if (!v || DATOS.plegar(v.nombre) === DATOS.plegar(viejo) && v.nombre.trim() === viejo) return;
+  const uniendo = lista.some((x, k) => k !== i && DATOS.plegar(x) === DATOS.plegar(v.nombre));
+  try {
+    await APP.db.renombrarTipster(viejo, v.nombre);
+    await APP.refrescar();
+    APP.aviso(uniendo ? 'Tipsters unidos' : 'Nombre actualizado');
+  } catch (e) { APP.aviso(e.message); }
 };

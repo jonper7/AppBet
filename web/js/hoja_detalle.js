@@ -37,7 +37,7 @@ const HOJA_DETALLE = {
           ${dato('Cuota total', APP.cuota(a.cuota_total))}
           ${dato('Retorno', a.retorno == null ? '—' : APP.dinero(a.retorno))}
           ${dato('Ganancia neta', a.ganancia_neta == null ? '—' : APP.dineroSigno(a.ganancia_neta), APP.clase(a.ganancia_neta))}
-          ${dato('Fuente', APP.esc(a.fuente))}
+          ${dato('Fuente', APP.esc(a.fuente) + (a.tipster ? ` · ${APP.esc(REGLAS.resolverAlias(a.tipster, APP.estado.datos.ajustes.alias_tipsters))}` : ''))}
           ${dato('Confianza', `${a.confianza} / 5`)}
           ${dato('Estado emocional', APP.esc(a.estado_emocional))}
           ${dato('Recuperando pérdida', a.recuperando_perdida ? 'Sí' : 'No')}
