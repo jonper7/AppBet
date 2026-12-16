@@ -104,3 +104,11 @@ test('acierto por selección: ignora las pendientes y calcula lo esperado con la
   assert.equal(f.diferencia, 0);
   assert.throws(() => RP.aciertoPorSeleccion(l, 'nada'));
 });
+
+test('la banca actual suma los depósitos y resta los retiros del mes', () => {
+  const ctx = { ahora: '2026-12-13T20:00', config: Object.assign({}, R.PARAMETROS_POR_DEFECTO, { banca_mensual: 100 }), apuestas: [], overrides: [], selecciones: [],
+    depositos: [{ tipo: 'deposito', monto: 50, fecha: '2026-12-02T10:00' }, { tipo: 'retiro', monto: 30, fecha: '2026-12-05T10:00' }, { tipo: 'retiro', monto: 99, fecha: '2026-11-05T10:00' }] };
+  const s = R.situacion(ctx);
+  assert.equal(s.retirosMes, 30);
+  assert.equal(s.bancaActual, 120);
+});

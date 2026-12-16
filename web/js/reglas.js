@@ -163,6 +163,10 @@
       (ctx.depositos || []).filter((d) => d.tipo === 'deposito' && mesDe(d.fecha) === mes)
         .reduce((s, d) => s + d.monto, 0)
     );
+    const retirosMes = C.redondear2(
+      (ctx.depositos || []).filter((d) => d.tipo === 'retiro' && mesDe(d.fecha) === mes)
+        .reduce((s, d) => s + d.monto, 0)
+    );
     const usoPerdida = limitePerdida > 0 ? perdidaMes / limitePerdida : 0;
     const topePerdida = perdidaMes >= limitePerdida - 1e-9 && limitePerdida > 0;
     const topeDia = apuestasHoy >= cfg.max_apuestas_dia;
@@ -173,8 +177,8 @@
     const bloqueado = (topePerdida && !perdidaLevantada) || (topeDia && !diaLevantado);
     return {
       mes, dia, gananciaMes, perdidaMes, limitePerdida, usoPerdida, stakeMax, apuestasHoy,
-      racha, depositosMes, topePerdida, topeDia, perdidaLevantada, diaLevantado, seleccionesLevantado, enJuego,
-      bancaActual: C.redondear2(cfg.banca_mensual + gananciaMes),
+      racha, depositosMes, retirosMes, topePerdida, topeDia, perdidaLevantada, diaLevantado, seleccionesLevantado, enJuego,
+      bancaActual: C.redondear2(cfg.banca_mensual + gananciaMes + depositosMes - retirosMes), // los depósitos suman y los retiros restan
       bloqueado,
       stakeMaximoHoy: bloqueado ? 0 : stakeMax,
     };
