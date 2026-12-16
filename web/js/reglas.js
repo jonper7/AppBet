@@ -19,6 +19,7 @@
 
   const MERCADOS_CON_LINEA = ['goles', 'córners', 'tiros']; // en estos mercados «Más de / Menos de» necesita un número
   const MERCADOS_CON_APLICA_A = ['goles', 'córners', 'tiros']; // totales que pueden ser del partido, del local o del visitante
+  const LIMITE_BUILDER = 3; // mercados como máximo en un Bet Builder (varios mercados del mismo partido)
   const LIMITE_SELECCIONES = 10; // tope absoluto de selecciones en una apuesta, aunque se levante la regla
   const CUOTA_MINIMA_VALIDA = 1.01; // la cuota debe ser estrictamente mayor
   const UMBRAL_ALERTA = 0.75;
@@ -206,7 +207,7 @@
         const l = C.leerNumero(s.linea);
         if (!(Number.isFinite(l) && l > 0)) err('linea', `Selección ${n}: indica la línea del mercado «${s.mercado}» (por ejemplo 2.5).`);
       }
-      if (!(Number.isFinite(s.cuota) && s.cuota > CUOTA_MINIMA_VALIDA)) {
+      if (b.tipo !== 'builder' && !(Number.isFinite(s.cuota) && s.cuota > CUOTA_MINIMA_VALIDA)) {
         err('cuota', `Selección ${n}: la cuota debe ser mayor que ${num2(CUOTA_MINIMA_VALIDA)}.`);
       }
       const p = C.leerNumero(s.prob_propia);
@@ -214,6 +215,13 @@
         err('prob_propia', `Selección ${n}: la probabilidad propia debe estar entre 0 y 100 %.`);
       }
     });
+    if (b.tipo === 'builder') {
+      if (!(Number.isFinite(b.cuota_total) && b.cuota_total > CUOTA_MINIMA_VALIDA)) {
+        err('cuota_total', `Indica la cuota total del Bet Builder (la da la casa) mayor que ${num2(CUOTA_MINIMA_VALIDA)}.`);
+      }
+      const partidos = (b.selecciones || []).map((s) => normalizar(s.partido)).filter(Boolean);
+      if (new Set(partidos).size > 1) err('builder_partidos', 'Un Bet Builder es de un solo partido: todos los mercados deben ser del mismo.');
+    }
     return e;
   }
 
@@ -227,6 +235,7 @@
     const cfg = ctx.config;
     const sit = situacion(ctx);
     const selecciones = borrador.selecciones || [];
+    const builder = borrador.tipo === 'builder';
     const errores = validarCampos(borrador);
     const avisos = [];
     const error = (codigo, mensaje, levantable = false) => errores.push({ codigo, mensaje, levantable });
@@ -271,6 +280,13 @@
     // 4. Combinada: máximo de selecciones, partidos distintos, cuota total mínima.
     if (selecciones.length === 0) {
       error('selecciones', 'Agrega al menos una selección.');
+    } else if (builder) {
+      // Bet Builder: de 2 a 3 mercados de un mismo partido; la cuota total mínima se mide sobre la cuota que da la casa.
+      if (selecciones.length < 2) error('builder_minimo', 'Un Bet Builder necesita al menos 2 mercados del mismo partido.');
+      if (selecciones.length > LIMITE_BUILDER) error('limite_builder', `Un Bet Builder admite como máximo ${LIMITE_BUILDER} mercados (tienes ${selecciones.length}).`);
+      if (Number.isFinite(borrador.cuota_total) && borrador.cuota_total < cfg.cuota_min) {
+        error('cuota_min', `Bet Builder rechazado: la cuota total ${num2(borrador.cuota_total)} es menor que el mínimo de ${num2(cfg.cuota_min)}.`);
+      }
     } else {
       if (selecciones.length > LIMITE_SELECCIONES) {
         error('limite_selecciones', `Una apuesta admite como máximo ${LIMITE_SELECCIONES} selecciones (tienes ${selecciones.length}).`);
@@ -283,7 +299,7 @@
         }
       }
     }
-    if (selecciones.length >= 2) {
+    if (selecciones.length >= 2 && !builder) {
       const partidos = selecciones.map((s) => normalizar(s.partido)).filter(Boolean);
       if (new Set(partidos).size < partidos.length) {
         error('partidos_repetidos', 'Combinada rechazada: las selecciones deben ser de partidos distintos.');
@@ -313,7 +329,7 @@
 
     // La fecha del partido coincide al minuto con la hora del registro: suele ser «puse la hora de ahora».
     selecciones.forEach((s, i) => {
-      if (s.fecha_partido && String(s.fecha_partido) === ctx.ahora) {
+      if ((!builder || i === 0) && s.fecha_partido && String(s.fecha_partido) === ctx.ahora) {
         aviso('fecha_igual_registro', `Selección ${i + 1}: la fecha y la hora del partido coinciden con la hora de este registro (${ctx.ahora.replace('T', ' ')}). ¿Es la hora real del partido?`);
       }
     });
@@ -389,7 +405,7 @@
   }
 
   return {
-    PARAMETROS_POR_DEFECTO, LIMITE_SELECCIONES, MERCADOS_CON_LINEA, MERCADOS_CON_APLICA_A,
+    PARAMETROS_POR_DEFECTO, LIMITE_BUILDER, LIMITE_SELECCIONES, MERCADOS_CON_LINEA, MERCADOS_CON_APLICA_A,
     normalizar, infoConfig, cambiosConfig, partidosRecientes, separarPartido, resolverAlias, CUOTA_MINIMA_VALIDA, mesDe, diaDe, mesSiguiente, configVigente,
     validarConfig, overrideActivo, situacion, validarCampos, evaluarApuesta, estadoReglas,
   };

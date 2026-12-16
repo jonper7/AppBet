@@ -195,6 +195,7 @@
       return {
         casa: String(b.casa || '').trim(),
         stake: C.redondear2(C.leerNumero(b.stake)),
+        ...(b.tipo === 'builder' ? { tipo: 'builder', cuota_total: C.redondear2(C.leerNumero(b.cuota_total)) } : {}),
         fuente: b.fuente,
         tipster: b.fuente === 'tipster' ? limpiar(b.tipster) : '',
         confianza: Number(b.confianza),
@@ -210,7 +211,7 @@
             mercado: s.mercado,
             seleccion: String(s.seleccion || '').trim(),
             linea: Number.isFinite(C.leerNumero(s.linea)) ? String(C.leerNumero(s.linea)) : String(s.linea || '').trim(),
-            cuota: C.redondear2(C.leerNumero(s.cuota)),
+            cuota: b.tipo === 'builder' ? null : C.redondear2(C.leerNumero(s.cuota)),
             prob_propia: s.prob_propia === '' || s.prob_propia == null ? null : prob,
             nota: String(s.nota || '').trim(),
           };
@@ -277,9 +278,9 @@
       const id = uuid();
       const apuesta = {
         id, fecha_hora: ahora, casa: b.casa,
-        tipo: b.selecciones.length === 1 ? 'simple' : b.selecciones.length === 2 ? 'doble' : 'combinada',
+        tipo: b.tipo === 'builder' ? 'builder' : b.selecciones.length === 1 ? 'simple' : b.selecciones.length === 2 ? 'doble' : 'combinada',
         stake: b.stake,
-        cuota_total: C.cuotaCombinada(b.selecciones.map((s) => s.cuota)),
+        cuota_total: b.tipo === 'builder' ? b.cuota_total : C.cuotaCombinada(b.selecciones.map((s) => s.cuota)),
         estado: 'pendiente', retorno: null, ganancia_neta: null,
         fuente: b.fuente, ...(b.tipster ? { tipster: b.tipster } : {}), confianza: b.confianza, estado_emocional: b.estado_emocional,
         recuperando_perdida: b.recuperando_perdida, captura: b.captura ? id : null,

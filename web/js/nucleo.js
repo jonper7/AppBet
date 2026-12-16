@@ -136,14 +136,23 @@ APP.textoSeleccion = (s) => {
   return `${quien ? `${quien} · ` : ''}${base} ${s.mercado}`;
 };
 
+APP.NOMBRE_TIPO = { builder: 'bet builder' };
+
+/** Un mercado de un Bet Builder: «córners: Local · Más de 5.5 córners», «BTTS: No». */
+APP.textoLeg = (s) => {
+  const t = APP.textoSeleccion(s);
+  return s.aplica_a ? t : `${s.mercado}: ${t}`;
+};
+
 APP.unicos = (lista) => [...new Set(lista.map((x) => String(x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
 APP.ETIQUETA_ESTADO = { pendiente: 'pendiente', ganada: 'ganada', perdida: 'perdida', anulada: 'anulada', cashout: 'cashout' };
 
 /** Fila de una apuesta (con su arreglo `selecciones`). `botones`: añade liquidar a un toque. */
 APP.filaApuesta = (a, { botones = false } = {}) => {
-  const partidos = a.selecciones.map((s) => s.partido).join(' + ') || '—';
-  const elige = a.selecciones.map((s) => APP.textoSeleccion(s)).join(' + ');
+  const builder = a.tipo === 'builder';
+  const partidos = builder ? (a.selecciones[0] ? a.selecciones[0].partido : '—') : (a.selecciones.map((s) => s.partido).join(' + ') || '—');
+  const elige = a.selecciones.map((s) => (builder ? APP.textoLeg(s) : APP.textoSeleccion(s))).join(' + ');
   const pendiente = a.estado === 'pendiente';
   const monto = pendiente ? APP.dinero(a.stake) : APP.dineroSigno(a.ganancia_neta);
   const claseMonto = pendiente ? '' : APP.clase(a.ganancia_neta);
@@ -154,7 +163,7 @@ APP.filaApuesta = (a, { botones = false } = {}) => {
       <div style="min-width:0">
         <div class="mov__tit">${APP.esc(partidos)}</div>
         <div class="mov__meta">${APP.esc(elige)} · @${APP.cuota(a.cuota_total)}</div>
-        <div class="mov__meta">${APP.esc(a.casa)} · ${a.tipo} · ${APP.fechaHora(a.fecha_hora)}</div>
+        <div class="mov__meta">${APP.esc(a.casa)} · ${APP.NOMBRE_TIPO[a.tipo] || a.tipo} · ${APP.fechaHora(a.fecha_hora)}</div>
       </div>
       <div><div class="mov__monto ${claseMonto}">${monto}</div><div class="mov__estado estado--${a.estado}">${rotulo}</div></div>
     </div>${acciones}</article>`;

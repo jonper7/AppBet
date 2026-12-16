@@ -50,7 +50,7 @@
 
   /** EV de la apuesta al momento de apostar (simple o combinada); null si falta alguna probabilidad. */
   function evApuesta(a) {
-    if (!a.selecciones.length) return null;
+    if (!a.selecciones.length || a.tipo === 'builder') return null; // un Bet Builder no se puede calcular multiplicando
     return a.selecciones.length === 1 ? C.ev(a.selecciones[0].prob_propia, a.selecciones[0].cuota) : C.evCombinada(a.selecciones);
   }
 
@@ -158,6 +158,43 @@
     }).sort((a, b) => b.resueltas - a.resueltas || a.nombre.localeCompare(b.nombre, 'es'));
   }
 
+  /**
+   * Acierto POR SELECCIÓN (cada pata liquidada cuenta aparte, también las de un Bet Builder o una combinada).
+   * dimension: 'mercado' | 'mercado_aplica' (separa total / local / visitante) | 'liga'.
+   * `esperado` es el acierto que implican las cuotas (1/cuota) de las patas que tienen cuota propia.
+   */
+  function aciertoPorSeleccion(apuestas, dimension = 'mercado') {
+    const nombre = {
+      mercado: (s) => s.mercado,
+      mercado_aplica: (s) => (s.aplica_a && s.aplica_a !== 'total' ? `${s.mercado} · ${s.aplica_a}` : s.mercado),
+      liga: (s) => s.liga,
+    }[dimension];
+    if (!nombre) throw new Error(`Dimensión desconocida: ${dimension}`);
+    const grupos = new Map();
+    apuestas.forEach((a) => (a.selecciones || []).forEach((s) => {
+      if (s.resultado !== 'ganada' && s.resultado !== 'perdida') return;
+      const clave = String(nombre(s) || '').trim();
+      if (!clave) return;
+      if (!grupos.has(clave)) grupos.set(clave, []);
+      grupos.get(clave).push(s);
+    }));
+    return [...grupos.entries()].map(([k, patas]) => {
+      const ganadas = patas.filter((s) => s.resultado === 'ganada').length;
+      const conCuota = patas.filter((s) => s.cuota > 1);
+      const esperado = conCuota.length ? conCuota.reduce((x, s) => x + 1 / s.cuota, 0) / conCuota.length : null;
+      return {
+        nombre: k,
+        n: patas.length,
+        ganadas,
+        perdidas: patas.length - ganadas,
+        acierto: ganadas / patas.length,
+        esperado,
+        diferencia: esperado === null ? null : ganadas / patas.length - esperado,
+        pequena: patas.length < MUESTRA_PEQUENA,
+      };
+    }).sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre, 'es'));
+  }
+
   /** Curva de saldo: banca inicial + ganancia acumulada, en orden de liquidación. */
   function curvaSaldo(apuestas, bancaInicial) {
     let saldo = bancaInicial;
@@ -197,5 +234,5 @@
     };
   }
 
-  return { MUESTRA_MINIMA, MUESTRA_PEQUENA, DIMENSIONES, costoBloqueos, estadisticaTipsters, desglose, evApuesta, evPromedio, clvPromedio, calibracion, curvaSaldo, resumenMes };
+  return { MUESTRA_MINIMA, MUESTRA_PEQUENA, DIMENSIONES, costoBloqueos, estadisticaTipsters, aciertoPorSeleccion, desglose, evApuesta, evPromedio, clvPromedio, calibracion, curvaSaldo, resumenMes };
 });

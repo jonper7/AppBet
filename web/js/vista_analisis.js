@@ -1,5 +1,5 @@
 /* vista_analisis.js — reportes: indicadores, curva de saldo, desgloses y calibración. */
-APP.analisis = { mes: 'todo', dimension: 'mercado' };
+APP.analisis = { mes: 'todo', dimension: 'mercado', dimSel: 'mercado' };
 
 APP.vistas.analisis = {
   DIMENSIONES: [['mercado', 'Mercado'], ['liga', 'Liga'], ['casa', 'Casa'], ['fuente', 'Fuente'], ['emocion', 'Emoción'], ['tipo', 'Tipo']],
@@ -30,6 +30,14 @@ APP.vistas.analisis = {
     const filas = REPORTES.desglose(filtradas, est.dimension);
     const maxNeto = Math.max(...filas.map((f) => Math.abs(f.neto)), 1);
     const cal = REPORTES.calibracion(lista);
+    const DIM_SEL = [['mercado', 'Mercado'], ['mercado_aplica', 'Mercado y a quién'], ['liga', 'Liga']];
+    const filasSel = REPORTES.aciertoPorSeleccion(filtradas, est.dimSel);
+    const filaSel = (f) => `<div class="tabla__fila" style="--ini:0%;--w:${(f.acierto * 100).toFixed(0)}%;--col:var(--acento)">
+      <span class="tabla__nom">${APP.esc(f.nombre)}${f.pequena ? '<small class="etiqueta-muestra">muestra pequeña</small>' : ''}</span>
+      <span class="tabla__num suave">${f.ganadas}/${f.n}</span>
+      <span class="tabla__num"><b>${APP.pct(f.acierto, 0)}</b></span>
+      <span class="tabla__num suave">${f.esperado === null ? '—' : APP.pct(f.esperado, 0)}</span>
+      <span class="tabla__num ${APP.clase(f.diferencia)}">${f.diferencia === null ? '—' : APP.pctSigno(f.diferencia, 0)}</span></div>`;
     const tipsters = REPORTES.estadisticaTipsters(filtradas, { alias: datos.ajustes.alias_tipsters || {}, catalogo: DATOS.catalogoDe(datos, 'tipsters') });
     const tarjetaTipster = (t) => `<div class="tarjeta tipster">
       <div class="tipster__cab"><div class="tarjeta__etq">${APP.esc(t.nombre)}${t.sinNombre ? ' (apuestas antiguas sin nombre)' : ''}</div>${t.pequena ? '<small class="etiqueta-muestra">muestra pequeña</small>' : ''}</div>
@@ -114,6 +122,17 @@ APP.vistas.analisis = {
         </section>
 
         <section class="bloque">
+          <div class="bloque__cab"><div><div class="bloque__tit">Acierto por selección</div><div class="bloque__sub">Cada selección cuenta aparte, también las de un Bet Builder o una combinada: así ves en qué mercados aciertas más. «Esperado» es lo que implican las cuotas (solo patas con cuota propia).</div></div></div>
+          <div class="fichas" style="margin-bottom:6px">
+            ${DIM_SEL.map(([k, t]) => `<button class="ficha ${est.dimSel === k ? 'on' : ''}" data-accion="analisis_dim_sel" data-valor="${k}">${t}</button>`).join('')}
+          </div>
+          <div class="tabla">
+            <div class="tabla__fila tabla__fila--cab"><span>${DIM_SEL.find(([k]) => k === est.dimSel)[1]}</span><span class="tabla__num">G/n</span><span class="tabla__num">Acierto</span><span class="tabla__num">Esper.</span><span class="tabla__num">Dif.</span></div>
+            ${filasSel.length ? filasSel.map(filaSel).join('') : '<div class="vacio vacio--lista">Aún no hay selecciones liquidadas con resultado en este periodo. En los Bet Builder y las combinadas perdidas, marca el resultado de cada mercado al liquidar.</div>'}
+          </div>
+        </section>
+
+        <section class="bloque">
           <div class="bloque__cab"><div><div class="bloque__tit">Tipsters</div><div class="bloque__sub">Acierto de cada tipster en este periodo: ganadas / (ganadas + perdidas). «Selecciones» cuenta cada pata liquidada.</div></div></div>
           <div class="lista">${tipsters.length ? tipsters.map(tarjetaTipster).join('') : '<div class="vacio vacio--lista">Aún no hay apuestas con fuente «tipster» en este periodo. Al registrar, elige esa fuente y escribe su nombre.</div>'}</div>
           <p class="bloque__sub" style="margin-top:12px">Los nombres se editan en Ajustes → Tipsters: al renombrar, las estadísticas juntan el nombre antiguo y el nuevo.</p>
@@ -132,3 +151,4 @@ APP.vistas.analisis = {
 
 APP.acciones.analisis_mes = (el) => { APP.analisis.mes = el.dataset.valor; APP.pintar(); };
 APP.acciones.analisis_dim = (el) => { APP.analisis.dimension = el.dataset.valor; APP.pintar(); };
+APP.acciones.analisis_dim_sel = (el) => { APP.analisis.dimSel = el.dataset.valor; APP.pintar(); };

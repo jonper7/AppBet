@@ -4,22 +4,21 @@ const HOJA_DETALLE = {
     const a = APP.estado.lista.find((x) => x.id === id);
     if (!a) return;
     const dato = (etq, val, cls = '') => `<div class="dato"><div class="dato__etq">${etq}</div><div class="dato__val ${cls}">${val}</div></div>`;
-    const valor = a.selecciones.length === 1
+    const valor = a.tipo === 'builder' ? null : a.selecciones.length === 1
       ? CALCULOS.ev(a.selecciones[0].prob_propia, a.selecciones[0].cuota)
       : CALCULOS.evCombinada(a.selecciones);
     const log = APP.estado.datos.log.filter((l) => l.apuesta_id === a.id);
-    const sels = a.selecciones.map((s) => {
+    const sels = a.selecciones.map((s, i) => {
       const clv = CALCULOS.clv(s.cuota, s.cuota_cierre);
       return `
       <div class="sel-detalle">
-        <div class="mov__tit">${APP.esc(s.partido)}</div>
-        <div class="mov__meta">${APP.esc(s.liga)} · ${APP.esc(s.mercado)} · ${APP.fechaHora(s.fecha_partido)}</div>
-        <div class="mov__meta">${APP.esc(APP.textoSeleccion(s))} @${APP.cuota(s.cuota)}
+        ${a.tipo === 'builder' && i > 0 ? '' : `<div class="mov__tit">${APP.esc(s.partido)}</div><div class="mov__meta">${APP.esc(s.liga)} · ${APP.fechaHora(s.fecha_partido)}</div>`}
+        <div class="mov__meta">${APP.esc(a.tipo === 'builder' ? APP.textoLeg(s) : `${s.mercado} · ${APP.textoSeleccion(s)}`)}${s.cuota != null ? ` @${APP.cuota(s.cuota)}` : ''}
           ${s.prob_propia != null ? ` · prob. propia ${APP.esc(s.prob_propia)} %` : ''}
           ${s.cuota_cierre ? ` · cierre @${APP.cuota(s.cuota_cierre)} · CLV <b class="${APP.clase(clv)}">${APP.pctSigno(clv)}</b>` : ''}
           ${s.resultado ? ` · <span class="estado--${s.resultado}">${s.resultado}</span>` : ''}</div>
         ${s.nota ? `<div class="mov__meta">“${APP.esc(s.nota)}”</div>` : ''}
-        <button class="mini mini--suave" type="button" data-cierre="${s.id}" style="padding-left:0">${s.cuota_cierre ? 'Cambiar' : 'Anotar'} cuota de cierre</button>
+        ${s.cuota != null ? `<button class="mini mini--suave" type="button" data-cierre="${s.id}" style="padding-left:0">${s.cuota_cierre ? 'Cambiar' : 'Anotar'} cuota de cierre</button>` : ''}
       </div>`;
     }).join('');
     const liquidacion = a.estado === 'pendiente'
@@ -29,7 +28,7 @@ const HOJA_DETALLE = {
       : '<div class="registro suave">Sin cambios ni correcciones.</div>';
 
     const el = HOJA.abrir(`
-      <h2 class="hoja__tit">${a.tipo === 'simple' ? 'Apuesta simple' : a.tipo === 'doble' ? 'Apuesta doble' : `Combinada de ${a.selecciones.length}`}</h2>
+      <h2 class="hoja__tit">${a.tipo === 'simple' ? 'Apuesta simple' : a.tipo === 'doble' ? 'Apuesta doble' : a.tipo === 'builder' ? `Bet Builder (${a.selecciones.length} mercados)` : `Combinada de ${a.selecciones.length}`}</h2>
       <p class="hoja__sub">${APP.fechaHora(a.fecha_hora)} · ${APP.esc(a.casa)} · <span class="estado--${a.estado}"><b>${a.estado}</b></span></p>
       <div class="hoja__cuerpo">
         <div class="ficha-datos">

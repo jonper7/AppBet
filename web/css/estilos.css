@@ -478,3 +478,6 @@ body.demo .vista { padding-top: calc(54px + var(--zona-arriba)); }
 .tipster__datos b { color: var(--texto); font-family: var(--cifra); font-variant-numeric: tabular-nums; }
 .tipster__datos b.pos { color: var(--verde); }
 .tipster__datos b.neg { color: var(--rojo); }
+
+/* Bet Builder: los datos del partido van agrupados (se piden una sola vez) */
+.campos-partido { grid-column: 1 / -1; display: grid; gap: 12px; }

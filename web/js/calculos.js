@@ -74,10 +74,15 @@
 
   /** Liquidación de una combinada a partir del resultado de cada pata.
       Pata anulada cuenta como cuota 1.00; cualquier pata perdida pierde todo. */
-  function liquidacionDesdeSelecciones(stake, selecciones) {
+  function liquidacionDesdeSelecciones(stake, selecciones, cuotaTotal) {
     if (selecciones.some((s) => !s.resultado)) return null;
     if (selecciones.some((s) => s.resultado === 'perdida')) {
       return { estado: 'perdida', retorno: 0 };
+    }
+    // Bet Builder (cuota única del conjunto): si todo acierta cobra stake × cuota total; si alguno se anula, se devuelve el stake.
+    if (cuotaTotal) {
+      if (selecciones.some((s) => s.resultado === 'anulada')) return { estado: 'anulada', retorno: redondear2(stake) };
+      return { estado: 'ganada', retorno: redondear2(stake * cuotaTotal) };
     }
     if (selecciones.every((s) => s.resultado === 'anulada')) {
       return { estado: 'anulada', retorno: redondear2(stake) };
